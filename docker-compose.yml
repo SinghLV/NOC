@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: noc-postgres
+    environment:
+      POSTGRES_DB: noc_db
+      POSTGRES_USER: noc_user
+      POSTGRES_PASSWORD: noc_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - noc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U noc_user -d noc_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+volumes:
+  noc_pgdata:
