@@ -6,7 +6,7 @@ A PostgreSQL-backed mini-project for RVCE CSE DBMS. It demonstrates network inve
 
 1. From this folder, start PostgreSQL: `docker compose up -d`.
 2. Copy `.env.example` to `.env`. `seed.py`, the app and the tests load this file; alternatively export `DATABASE_URL` in your shell.
-3. Install dependencies: `python -m pip install -r requirements.txt`.
+3. Install dependencies: `python -m pip install -r requirements.txt`. It pins the exact versions the app and tests were verified with on Python 3.11.
 4. Create the schema and load deterministic sample rows: `python db/seed.py`.
 5. Start the app: `streamlit run app.py`.
 
