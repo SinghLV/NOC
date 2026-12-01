@@ -1,0 +1,28 @@
+# App theme: light main area with a green accent and a dark navy sidebar.
+[theme]
+base = "light"
+primaryColor = "#0f9d6e"
+backgroundColor = "#f5f7fa"
+secondaryBackgroundColor = "#eef2f6"
+textColor = "#0f172a"
+borderColor = "#e3e8ef"
+showWidgetBorder = true
+showSidebarBorder = false
+baseRadius = "10px"
+buttonRadius = "10px"
+dataframeHeaderBackgroundColor = "#f1f5f9"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+chartCategoricalColors = ["#0f9d6e", "#2563eb", "#d97706", "#dc2626", "#7c3aed", "#0891b2", "#64748b", "#db2777"]
+
+[theme.sidebar]
+backgroundColor = "#0e1a26"
+secondaryBackgroundColor = "#16283a"
+textColor = "#c7d2de"
+primaryColor = "#34d399"
+borderColor = "#1f3346"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
