@@ -1,40 +1,111 @@
-# NOC Monitoring and Incident Management System
+# Network Operations Centre (NOC) Monitoring and Incident Management System
 
-A PostgreSQL-backed mini-project for RVCE CSE DBMS. It demonstrates network inventory, metric monitoring, trigger-generated alerts, incident grouping, SQL reports and database constraints through a Streamlit interface. The whole chain is traceable: device → metric reading → alert → incident.
+RV College of Engineering, Bengaluru · Department of Computer Science and Engineering · Database Management Systems (CD252IA) mini-project
 
-## Run with Docker
-
-1. From this folder, start PostgreSQL: `docker compose up -d`.
-2. Copy `.env.example` to `.env`. `seed.py`, the app and the tests load this file; alternatively export `DATABASE_URL` in your shell.
-3. Install dependencies: `python -m pip install -r requirements.txt`. It pins the exact versions the app and tests were verified with on Python 3.11.
-4. Create the schema and load deterministic sample rows: `python db/seed.py`.
-5. Start the app: `streamlit run app.py`.
-
-The compose service uses PostgreSQL 16, database `noc_db`, user `noc_user` and local development password `noc_password`. `db/extensions.sql` creates the `noc_readonly` role with the development password `change_me_readonly`, matching `READONLY_DATABASE_URL` in `.env.example`. These values are for a local classroom prototype; change them before exposing the database beyond the local machine. The connection always comes from `DATABASE_URL`.
-
-## Run with local PostgreSQL
-
-Create a PostgreSQL 15 or 16 database and user, set `DATABASE_URL` to a psycopg2-compatible URL (for example `postgresql://user:password@localhost:5432/noc_db`), then run steps 3–5 above. `seed.py` creates the schema if it does not exist and resets the demo tables on each run. The user needs permission to create roles the first time, because `db/extensions.sql` creates the read-only `noc_readonly` role.
-
-Homebrew on macOS: if `pg_ctl` stops with "postmaster became multithreaded during startup", start it with a locale set, for example `LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@15 start`.
-
-**Before a demo, re-run `python db/seed.py`.** Sample readings are generated relative to the time you seed (the last 48 hours), so the Dashboard and Metrics charts and the "no metric in the last 6 hours" report depend on a recent seed.
-
-## Data model
-
-Nine relations in 3NF/BCNF, defined in `db/schema.sql` exactly as specified:
-
-| Table | Holds |
+| USN | Name |
 |---|---|
-| `network_device` | routers, firewalls and switches with type, management IP and status |
-| `device_interface` | interfaces of a device, unique MAC address |
-| `ip_address` | one IP address per row for an interface |
-| `network_link` | a link from a source device to a different target device |
-| `vlan` | VLAN name and unique number (1–4094) |
-| `link_vlan` | junction table: which VLANs each link carries |
-| `monitoring_metric` | timestamped readings (CPU, memory, bandwidth, latency, packet loss) |
-| `alert` | an alert raised by one metric reading, optionally grouped under an incident |
-| `incident` | an incident an engineer opens, works on and resolves |
+| 1RV24CS141 | Lakshyavijay Singh Shekhawat |
+| 1RV24CS134 | Kothapalli Pranav Tejas |
+| 1RV24CS144 | Maharshi Manas Kashyap |
+
+A Network Operations Centre watches a network around the clock. This project models what it tracks in one normalised PostgreSQL database: network devices with their interfaces and IP addresses, links between devices and the VLANs they carry, monitoring metrics for each device, alerts raised from those readings, and incidents opened to resolve them. A thin Streamlit app on top makes the database easy to demonstrate.
+
+The whole chain is traceable through foreign keys: **device → monitoring metric → alert → incident**, and **device → interface → IP address**.
+
+## Why a database
+
+NOC data is usually spread across an inventory spreadsheet, a monitoring tool, alert emails and a ticketing system. That causes:
+- **Data silos:** an alert cannot be traced back to its reading, device, interface and IP.
+- **Repeated data:** device and VLAN details are copied into many sheets.
+- **Weak integrity:** nothing stops a duplicate MAC address or an alert with no source reading.
+- **Lists in one cell:** the VLANs on a link cannot be queried one at a time.
+- **No grouping:** one fault produces many separate tickets.
+- **Manual times:** resolution time is unreliable.
+
+Here every fact is stored once, constraints reject bad data, related alerts are grouped under one incident, and reports are computed from stored records.
+
+## How to run
+
+You need PostgreSQL 15 or 16 and Python 3.11. `requirements.txt` pins the exact package versions the app and tests were verified with.
+
+### Option A: Docker
+
+```bash
+docker compose up -d
+python3.11 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env
+python db/seed.py
+streamlit run app.py
+```
+
+### Option B: PostgreSQL installed locally
+
+Create the user and the two databases once. The user needs to create roles, because the seed creates the read-only `noc_readonly` login; a superuser is simplest for a local classroom database, and Docker's user is one too.
+
+```bash
+psql -d postgres -c "CREATE ROLE noc_user LOGIN SUPERUSER PASSWORD 'noc_password';"
+createdb -O noc_user noc_db
+createdb -O noc_user noc_test_db
+```
+
+Then run the same Python steps as in Option A, from `python3.11 -m venv .venv` onwards.
+
+On macOS with Homebrew, if PostgreSQL fails to start with "postmaster became multithreaded during startup", start it with a locale set:
+
+```bash
+LC_ALL=en_US.UTF-8 pg_ctl -D /opt/homebrew/var/postgresql@15 start
+```
+
+### Open the app
+
+Streamlit prints the address; it is normally http://localhost:8501. Pick a screen from the sidebar.
+
+`python db/seed.py` creates the schema if it is missing, resets all demo data and prints the row counts. Run it again whenever you want a clean demo.
+
+### Before a demo
+
+1. Make sure PostgreSQL is running.
+2. Run `python db/seed.py` on the day. Sample readings are generated for the 48 hours before seeding, so the Dashboard and Metrics charts and the "no reading in the last 6 hours" report need a recent seed.
+3. Start the app with `streamlit run app.py`. If it was already running when the code changed, stop it with Ctrl+C and start it again.
+4. Run `pytest` once to confirm everything passes.
+
+## Synopsis checklist
+
+| Synopsis | Where it is in the prototype |
+|---|---|
+| One normalised database of nine relations | `db/schema.sql` |
+| Traceable pipeline device → metric → alert → incident | Foreign keys; Query 10 traces an incident to its devices; Incidents screen |
+| ER diagram with 8 relationships, ER-to-relational mapping, normalisation to 3NF | Design and Constraints screen; [Database design](#database-design) below |
+| PRIMARY KEY, FOREIGN KEY, NOT NULL, UNIQUE (`mac_address`, `vlan_number`), composite key on the junction table, tested with wrong inserts | `db/schema.sql`; eight rolled-back demos on the Design and Constraints screen; `tests/test_constraints.py` |
+| Network roles: a link's source and target are two foreign keys | `network_link`; Devices screen shows each link with the device's role |
+| Alert grouping: many alerts per incident, an alert may have no incident | Alerts screen groups alerts into a new or existing incident in one transaction |
+| Reports with joins, GROUP BY, aggregates and views | `db/queries.sql` (Queries 1–10); Reports screen; views `v_open_incidents`, `v_device_alert_counts`, `v_incident_resolution_time` |
+| Devices with the most alerts, open incidents by priority, time to resolve | Queries 2, 3 and 4; Dashboard |
+| Sample data from a small script | `db/seed.py` |
+| Technology trends: dashboards and anomaly detection on the stored metric history | Dashboard, Analytics Studio, AI Insights |
+| Out of scope: live SNMP collection and automatic configuration | Not built |
+
+## Database design
+
+### Relations
+
+| Relation | Attributes (primary key first) | Notes |
+|---|---|---|
+| `network_device` | device_id, device_name, device_type, management_ip, status | |
+| `device_interface` | interface_id, device_id FK, interface_name, mac_address, status | `mac_address` UNIQUE |
+| `ip_address` | ip_id, interface_id FK, ip_address, subnet_mask | one IP per row |
+| `network_link` | link_id, source_device_id FK, target_device_id FK, bandwidth, link_status | source ≠ target |
+| `vlan` | vlan_id, vlan_name, vlan_number | `vlan_number` UNIQUE, 1–4094 |
+| `link_vlan` | (link_id FK, vlan_id FK) | junction table for CARRIES, composite key |
+| `monitoring_metric` | metric_id, device_id FK, metric_type, metric_value, recorded_at | |
+| `alert` | alert_id, metric_id FK, incident_id FK, severity, message, alert_status, created_at | `incident_id` nullable |
+| `incident` | incident_id, description, priority, incident_status, opened_at, resolved_at | resolved_at ≥ opened_at |
+
+### ER relationships
+
+Eight entities and eight relationships. SOURCE OF and TARGET OF are two relationships between the same entities because a device plays two roles on a link. Where participation is total, the foreign key is NOT NULL.
 
 | Relationship | Entities | Cardinality | Participation |
 |---|---|---|---|
@@ -47,86 +118,137 @@ Nine relations in 3NF/BCNF, defined in `db/schema.sql` exactly as specified:
 | GENERATES | monitoring_metric : alert | 1 : N | alert total |
 | CREATES | incident : alert | 1 : N | incident total, alert partial (nullable FK) |
 
-Triggers: `trg_metric_raises_alert` inserts an OPEN alert when a reading crosses a threshold (CPU ≥ 80/90, memory ≥ 85/95, latency ≥ 100/250 ms, packet loss ≥ 2/5 %, bandwidth never alerts). `trg_incident_resolved` stamps `resolved_at` when an incident becomes RESOLVED and resolves its alerts. Views: `v_open_incidents`, `v_device_alert_counts`, `v_incident_resolution_time`.
+### ER-to-relational mapping
 
-**Normalization.** 1NF: every attribute is atomic, so an interface with several addresses stores each IP as its own row in `ip_address` instead of a list. 2NF: the many-to-many link/VLAN relationship is split into the `link_vlan` junction table whose key is `(link_id, vlan_id)`, so no VLAN fact depends on only part of a composite key. 3NF: alerts hold only alert facts and reach the metric (value, type, time, device) and the incident (priority, status, times) through foreign keys, so no non-key attribute depends on another non-key attribute. Resolution time is derived from `opened_at` and `resolved_at` in a view, never stored.
+- **Step 1, strong entities:** eight relations.
+- **Step 4, 1:N relationships:** seven foreign keys on the N side: `device_interface.device_id`, `ip_address.interface_id`, `network_link.source_device_id`, `network_link.target_device_id`, `monitoring_metric.device_id`, `alert.metric_id`, `alert.incident_id`.
+- **Step 5, M:N relationships:** one new relation, `link_vlan`.
+- **Steps 2, 3, 6 and 7:** there are no weak entities, 1:1 relationships, multivalued attributes or n-ary relationships.
 
-## Business rules and design choices
+### Normalisation
 
-- Rules enforced in SQL: distinct link endpoints (CHECK), unique MAC and VLAN number (UNIQUE), an alert needs a metric reading (NOT NULL FK), deleting a parent that still has children is refused (FK without cascade). The app turns these errors into a short message and also shows the exact PostgreSQL error.
-- "An incident must have at least one alert" cannot be a plain constraint because the foreign key is on the alert side, so the app creates the incident and attaches the selected alerts in one transaction and rolls back if any alert is already taken. The seed does the same.
-- The seed inserts only metric readings; every alert comes from the trigger. Four incidents group three related alerts each, two are resolved with an explicit realistic `resolved_at`, and five alerts stay unassigned.
-- The Reports screen reads `db/queries.sql` directly, so the SQL shown in the app is the SQL in the file.
-- Query 7 (latest reading per device and type) ranks every row, so PostgreSQL scans the whole table. The screen also shows Query 7b, a one-device lookup whose `EXPLAIN ANALYZE` uses `idx_metric_device_time`.
-- The "metric with no device" demo inserts a reading for a device id that does not exist (FK violation).
+- **1NF:** a `device_interface` relation with a nested list of IP addresses is not atomic. It is split so that `ip_address` is its own relation with one IP per row.
+- **2NF:** a combined link-and-VLAN relation keyed by (link_id, vlan_id) has partial dependencies `link_id → bandwidth` and `vlan_id → vlan_name`. It is split into `network_link`, `vlan` and `link_vlan`.
+- **3NF:** a combined alert relation has transitive dependencies `alert_id → metric_id → metric details` and `alert_id → incident_id → incident details`. It is split into `alert`, `monitoring_metric` and `incident`.
+
+In the final relations every non-key attribute depends on the key, the whole key and nothing but the key. Resolution time is derived from `opened_at` and `resolved_at` in a view, never stored.
+
+### Constraints, triggers, views and indexes
+
+- **Constraints:** PRIMARY KEY on every relation, a composite key on `link_vlan`, FOREIGN KEY for every relationship, NOT NULL where participation is total, UNIQUE on `mac_address` and `vlan_number`. CHECK constraints limit status, priority and severity to their allowed values, keep a link's endpoints different, keep VLAN numbers in 1–4094 and keep `resolved_at` after `opened_at`.
+- **Deleting a parent that still has children is refused.** The app shows a plain message and the exact PostgreSQL error.
+- **Triggers** (beyond the synopsis):
+  - `trg_metric_raises_alert` inserts an OPEN alert when a reading crosses a threshold: CPU ≥ 80/90 %, memory ≥ 85/95 %, latency ≥ 100/250 ms, packet loss ≥ 2/5 % (warning/critical). Bandwidth never alerts.
+  - `trg_incident_resolved` stamps `resolved_at` when an incident becomes RESOLVED and resolves its alerts.
+- **Views:** `v_open_incidents`, `v_device_alert_counts`, `v_incident_resolution_time`.
+- **Indexes:** on the foreign keys of interfaces, IP addresses, links and alerts; (device_id, recorded_at DESC) for latest-reading lookups; and a partial index on open alerts.
+- **An incident must have at least one alert.** This cannot be a plain constraint because the foreign key is on the alert side, so the app creates the incident and attaches its alerts in one transaction.
+
+## Sample data
+
+`db/seed.py` builds the same data every time (`random.seed(42)`) in one transaction:
+- 12 devices: 2 core routers, 2 firewalls, 4 distribution switches and 4 access switches. One is DOWN, one DEGRADED and one in MAINTENANCE.
+- 30 interfaces and 42 IP addresses.
+- 14 links and 6 VLANs, with 22 link-VLAN rows.
+- 600 metric readings over 48 hours, including deliberate spikes.
+
+The seed never inserts alerts directly. The trigger raises all 17 alerts from the readings. The seed then groups 12 of them into 4 incidents (2 resolved) and leaves 5 unassigned. It also writes `db/ground_truth.csv`, which labels each reading for AI Insights.
+
+## Reports
+
+`db/queries.sql` holds the named queries, each with a plain-English explanation and its relational algebra. The Reports screen reads this file, so the SQL shown in the app is exactly the SQL in the file.
+
+| # | Report | Technique |
+|---|---|---|
+| 1 | Links with source and target device names | network_device joined twice |
+| 2 | Devices ranked by number of alerts | view + RANK() |
+| 3 | Open incidents by priority with alert counts | view + GROUP BY |
+| 4 | Average and maximum resolution time per priority | view + aggregates |
+| 5 | Interfaces with no IP address | LEFT JOIN … IS NULL |
+| 6 | Links per VLAN, including unused VLANs | LEFT JOIN + COUNT |
+| 7 | Latest reading per device and metric type | ROW_NUMBER() OVER (PARTITION BY …), with EXPLAIN ANALYZE; 7b shows the index in use |
+| 8 | Alerts not linked to any incident | IS NULL filter |
+| 9 | Devices with no reading in the last 6 hours | NOT EXISTS subquery |
+| 10 | Full trace of one incident to its devices | 4-table join |
+
+Queries 11 and 12 serve the AI Insights and Audit Ledger add-ons.
 
 ## Screens
 
-Core: Dashboard, Devices, Interfaces and IPs, Links and VLANs (with topology graph), Metrics, Alerts (filter, acknowledge, group into incidents), Incidents, Reports (SQL Explorer) and the Design and Constraints demo, which runs each invalid operation inside a transaction that is rolled back.
+**Core:**
+- **Dashboard:** device status, open alerts by severity, open incidents, average resolution time, alerts over time, top devices, latest CPU.
+- **Devices:** search, add, edit and delete; each device's interfaces, IPs, links (as source and as target), metrics and alerts.
+- **Interfaces and IPs:** add interfaces and several IPs per interface (1NF).
+- **Links and VLANs:** create links, assign and remove VLANs (M:N junction), topology graph coloured by status.
+- **Metrics:** record a reading (fires the alert trigger) and chart readings.
+- **Alerts:** filter, acknowledge, and group alerts into a new or existing incident in one transaction.
+- **Incidents:** change status, see attached alerts and the derived resolution time.
+- **Reports (SQL Explorer):** the ten named queries.
+- **Design and Constraints demo:** the ER relationships, mapping and normalisation from the synopsis, and eight invalid operations, each run in a rolled-back transaction.
 
-Add-ons: Analytics Studio, Query Builder and SQL Console (with Sandbox mode), Report Center, AI Insights, Audit Ledger and 3D Topology, described below.
+**Add-ons**, beyond the synopsis. They read the nine core tables and write only to their own tables in `db/extensions.sql`, which the seed runs. The nine core relations stay exactly as designed.
+- **Analytics Studio:** six preset charts and a chart switcher with 14 chart types over ten SQL datasets, each with its SQL visible.
+- **Query Builder and SQL Console:**
+  - The builder composes safe SQL from allowlisted table and column names with bound values.
+  - The console is read-only: it logs in as `noc_readonly` in a READ ONLY transaction with a 5 s timeout.
+  - Sandbox mode runs INSERT, UPDATE and DELETE so you can see triggers fire, then always rolls back.
+- **Report Center:** a NOC status report, an incident report or any named query, as PDF, Excel, CSV or HTML, each section with its SQL.
+- **AI Insights:** z-score and Isolation Forest anomaly detection, scored against the labels in `db/ground_truth.csv`. Thresholds catch 17 of the 25 labelled anomalies and none of the 8 subtle ones. Both models catch all 25, with 1 and 5 false alarms. The screen also states the caveats.
+- **Audit Ledger:** a hash-chained, append-only log of incident and alert changes, like blocks in a blockchain. It is checked by PostgreSQL and independently in Python, and a tamper demo shows edits and deletions being detected (always rolled back).
+- **3D Topology:** a rotatable view of devices and links, layered by network tier.
 
-## Add-on features
+## Suggested viva demo
 
-The add-ons never change the nine core tables. They read them, and write only to the extension objects in `db/extensions.sql` (run by `seed.py`, safe to re-run): `audit_log` (written by triggers), `anomaly_score`, `saved_query` and the `noc_readonly` role. All their SQL is in `modules/data_access.py`; the Python helpers (`charts.py`, `sql_guard.py`, `anomaly.py`, `ledger.py`, `report_export.py`) contain no SQL.
+1. **Design and Constraints demo:** walk through the relationships, mapping and normalisation, then try duplicate MAC, link with identical endpoints and delete device with interfaces.
+2. **Devices:** open core-rtr-01 to show device → interface → IP, and its links as source and as target.
+3. **Links and VLANs:** the topology and the M:N VLAN assignment.
+4. **Metrics:** record `cpu_percent` 95 for a device. On **Alerts** a new CRITICAL alert appears, raised by the trigger.
+5. **Alerts:** select that alert and another, and create an incident.
+6. **Incidents:** set it to RESOLVED. `resolved_at` is stamped, its alerts become RESOLVED and the resolution time is derived.
+7. **Reports:** Queries 2, 3 and 4 (the synopsis's reports), Query 10's full trace, and Query 7's EXPLAIN ANALYZE.
+8. **Add-ons, if time allows:** AI Insights, the Audit Ledger tamper demo, Analytics Studio.
 
-- **Analytics Studio** shows six preset charts and a chart switcher with 14 chart types: bar, horizontal bar, stacked bar, line, area, pie, donut, treemap, sunburst, heatmap, funnel, scatter, box and histogram. It works over ten SQL datasets, each with its SQL visible. One dataset joins readings to an inline `VALUES` table of the trigger's thresholds. Chart types that do not fit the chosen columns say why.
-- **Query Builder** composes SQL with `psycopg2.sql`. Table and column names are checked against `information_schema` and quoted; values are always bound parameters. It supports filters, GROUP BY with an aggregate, ORDER BY and LIMIT. The generated SQL is shown, can be charted and can be saved for the console.
-- **SQL Console** is read-only, with defence in depth:
-  - `sql_guard.py` allows one SELECT/WITH/EXPLAIN/VALUES/TABLE/SHOW statement and rejects data-changing CTEs.
-  - The query runs in a `READ ONLY` transaction with a 5 s timeout and a 1000-row cap, and is always rolled back.
-  - With `READONLY_DATABASE_URL` set it logs in as `noc_readonly`, which only has SELECT grants.
-- **Sandbox mode** runs up to 10 SELECT/INSERT/UPDATE/DELETE statements in one transaction, so triggers fire and you can see their effect, then always rolls back. Row counts before, inside and after the transaction prove it. Transaction control, DDL, COPY and server functions a rollback cannot undo are refused. Identity numbers used inside the sandbox are not reused, because PostgreSQL does not roll back sequences.
-- **Report Center** builds a NOC status report, an incident report (Query 10 trace plus Query 12 ledger trail) or any named query as PDF (reportlab), Excel (openpyxl, with a Summary sheet), CSV (a ZIP of CSV and SQL files when there are several sections) or self-contained HTML. Every section carries its SQL.
-- **AI Insights** compares three detectors against the labels in `db/ground_truth.csv`; labels are never used for fitting:
-  - Static thresholds: the alerts the trigger raised.
-  - A per-device z-score: classic or robust (median/MAD).
-  - An Isolation Forest (scikit-learn, `random_state=42`) over two features: how unusual a reading is for its device, and for its metric across all devices.
-  
-  It reports precision, recall, F1 and subtle anomalies caught, with threshold and contamination sweeps and a list of false alarms. On the seed data, thresholds catch 17 of 25 anomalies (none of the 8 subtle ones); the z-score at 2.5 and the Isolation Forest at 5% contamination catch all 25, with 1 and 5 false alarms.
-  
-  The screen states the caveats:
-  - The data and labels are synthetic.
-  - With 10 readings per group a classic |z| can never exceed √(n−1) = 3.0.
-  - Isolation Forest results swing with the contamination guess.
-  - Scoring is offline.
-  
-  Saved scores go to `anomaly_score`, and `v_anomalies_without_alert` (Query 11) lists flagged readings that raised no alert.
-- **Audit Ledger** shows the hash chain:
-  - Verification runs both in PostgreSQL (`fn_verify_audit_chain()`) and independently in Python (`ledger.py` recomputes every SHA-256).
-  - It shows the head hash to keep as an anchor, the newest blocks and the Query 12 trail.
-  - Buttons try UPDATE, DELETE and TRUNCATE, which the append-only triggers refuse.
-  - The tamper demo disables the guard inside a rolled-back transaction and edits a block (detected at that block), deletes one (detected at the next block), or forges the chain by rehashing every later block. Only the changed head hash reveals a forgery, which is the honest limit of a hash chain without an external anchor.
-- **3D Topology** draws a rotatable plotly 3D view, layered by tier (routers, firewalls, distribution, access) or force-directed. Nodes are coloured by status and sized by alert count; links are coloured by status and list their VLANs on hover.
-
-Labels: `seed.py` writes `db/ground_truth.csv` with one row per seeded reading: `is_anomaly`, `kind` (normal, threshold or subtle) and a reason. Readings added later have no label and are left out of the evaluation.
+Steps 4–6 change the demo data; run `python db/seed.py` afterwards to reset it.
 
 ## Tests
 
-`pytest` reads `TEST_DATABASE_URL` from `.env` and refuses to run against the same database as `DATABASE_URL`. Every test runs in a transaction that is rolled back. One-time setup of the separate test database:
-
 ```bash
-createdb -U noc_user noc_test_db
-DATABASE_URL=postgresql://noc_user:noc_password@localhost:5432/noc_test_db python db/seed.py
 pytest
 ```
 
-With Docker, create the database with `docker compose exec postgres createdb -U noc_user noc_test_db` instead.
+`pytest` reads `TEST_DATABASE_URL` from `.env` and refuses to run against the demo database. Every test runs in a transaction that is rolled back. Load the test database once first:
 
-The core tests cover every business rule and a valid insert, every trigger threshold (warning, critical and just below), resolution stamping, the derived resolution time, all ten report queries and the index used by the latest-reading lookup.
+```bash
+DATABASE_URL=postgresql://noc_user:noc_password@localhost:5432/noc_test_db python db/seed.py
+```
 
-The add-on tests cover:
-- **SQL guard:** the console and sandbox accept and reject the right statements.
-- **Read-only access:** the read-only transaction and the `noc_readonly` grants.
-- **Query builder:** the exact SQL it composes, and that it rejects injected names.
-- **Sandbox:** it shows a trigger's effect and still rolls back, including after an error.
-- **Analytics:** every preset query and every chart type.
-- **Reports:** every export format, plus time zones, durations and HTML escaping in reports.
-- **AI Insights:** the labels, the detectors (including that the models find the subtle anomalies thresholds miss) and saving scores for Query 11.
-- **Ledger:** Python and PostgreSQL agree, the append-only guard holds, and all three tamper attacks are detected and rolled back.
+With Docker (Option A), create that database first:
 
-The app's own connections are pointed at the test database only for code that never commits.
+```bash
+docker compose exec postgres createdb -U noc_user noc_test_db
+```
+
+The 109 tests cover:
+- **Core:** every business rule and a valid insert, every trigger threshold (warning, critical and just below), resolution stamping, the derived resolution time, all ten reports and the index used by the latest-reading lookup.
+- **Add-ons:** the console's read-only guard, the query builder's SQL and its injection checks, the sandbox rollback, every chart type and export format, the anomaly detectors, and the ledger's append-only guard and tamper detection.
+
+## Project structure
+
+```text
+app.py                  Streamlit entry point and sidebar
+db/schema.sql           the nine relations, indexes, triggers and views
+db/extensions.sql       add-on tables: audit ledger, anomaly scores, saved queries, read-only role
+db/seed.py              deterministic sample data
+db/queries.sql          named report queries
+db/ground_truth.csv     anomaly labels written by the seed
+modules/data_access.py  all application SQL
+modules/*.py            one module per screen, plus helpers (charts, sql_guard, anomaly, ledger, report_export)
+tests/                  pytest suite
+docker-compose.yml      PostgreSQL 16 for Option A
+```
+
+The passwords in `docker-compose.yml`, `.env.example` and `db/extensions.sql` are local development values for this classroom prototype; change them before exposing the database beyond your machine.
 
 ## Out of scope
 
-Live SNMP collection, real device configuration, user login and roles, and cloud deployment.
+Live data collection from real devices (SNMP), automatic device configuration, user login and cloud deployment.
