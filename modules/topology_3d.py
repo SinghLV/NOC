@@ -22,7 +22,6 @@ def _positions(nodes, links, layered):
 
 
 def render():
-    st.subheader("3D Topology")
     nodes, links = q(db.ADDON_SQL["topology_nodes"]), q(db.ADDON_SQL["topology_links"])
     if nodes.empty:
         st.info("No devices yet.")

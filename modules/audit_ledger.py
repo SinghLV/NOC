@@ -69,10 +69,6 @@ def _tamper_demo(rows):
 
 
 def render():
-    st.subheader("Audit Ledger")
-    st.caption("Triggers on incident and alert append a row for every creation, status change and incident link. "
-               "Each row stores the previous row's hash and its own SHA-256 over prev_hash | entity | id | action | "
-               "old | new | time, like blocks in a blockchain. Triggers refuse UPDATE, DELETE and TRUNCATE.")
     rows = q(db.ADDON_SQL["ledger_rows"])
     if rows.empty:
         st.info("The ledger is empty. Change an incident or alert, or run python db/seed.py.")

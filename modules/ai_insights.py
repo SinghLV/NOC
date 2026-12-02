@@ -22,10 +22,6 @@ def _flag_label(row):
 
 
 def render():
-    st.subheader("AI Insights: anomaly detection")
-    st.caption("The trigger only knows fixed thresholds. These models learn what is normal for each device and flag "
-               "readings that are unusual for it, then are scored against the labels the seed wrote to "
-               "db/ground_truth.csv. Labels are never used for fitting.")
     if not anomaly.LABELS_FILE.exists():
         st.warning("db/ground_truth.csv is missing. Run python db/seed.py to create the data and its labels.")
         return

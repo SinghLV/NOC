@@ -22,8 +22,6 @@ def _index_demo():
 
 
 def render():
-    st.subheader("Named report queries")
-    st.caption("Each card shows the SQL from db/queries.sql, a plain-English explanation and the live result.")
     for idx, report in enumerate(db.report_queries()):
         with st.expander(f"Query {report.query_id}: {report.title}", expanded=idx == 0):
             st.write(report.explanation)

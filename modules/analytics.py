@@ -7,8 +7,6 @@ GALLERY_SIZE = 6
 
 
 def render():
-    st.subheader("Analytics Studio")
-    st.caption("Every chart is drawn from a SQL query on the live database; open 'SQL' under a chart to see it.")
     gallery, switcher = st.tabs(["Preset charts", "Chart switcher"])
 
     with gallery:

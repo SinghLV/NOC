@@ -53,8 +53,6 @@ def _choose_sections(template):
 
 
 def render():
-    st.subheader("Report Center")
-    st.caption("Reports are built from the same SQL the app shows elsewhere; each section carries its SQL.")
     template = st.radio("Report", TEMPLATES, horizontal=True)
     title, collect = _choose_sections(template)
     fmt = st.radio("Format", list(rx.FORMATS), horizontal=True)

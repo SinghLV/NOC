@@ -1,21 +1,138 @@
-"""Screen module for Dashboard."""
-import streamlit as st
-from modules import data_access as db
-from modules.ui_common import q
+"""Screen module for the Dashboard: status line, network health ring, telemetry tiles, incident pipeline and live panels."""
+from datetime import datetime
+
 import plotly.express as px
+import plotly.graph_objects as go
+import streamlit as st
+from modules import data_access as db, theme
+from modules.ui_common import q
+
+LIFECYCLE = [("OPEN", theme.AMBER), ("IN_PROGRESS", theme.CYAN), ("RESOLVED", theme.GREEN), ("CLOSED", theme.VIOLET)]
+
+
+def _pct(part, whole):
+    return 100.0 * part / whole if whole else 0.0
+
+
+def _status_line(s):
+    """The most important thing to know right now: stale data, open critical alerts, or all clear."""
+    updated = f"updated {datetime.now():%H:%M:%S}"
+    hours = s.hours_since_reading
+    if hours is None or hours != hours:
+        return theme.alert_line("info", "No telemetry yet", "Run python db/seed.py to load the sample network.", updated)
+    if hours > 6:
+        return theme.alert_line("warn", "Telemetry is out of date",
+                                f"The newest reading is {hours:.0f} hours old, so the 48-hour charts may be empty. "
+                                "Run python db/seed.py to load fresh readings.", updated)
+    if s.open_critical:
+        oldest = q(db.APP_SQL["dashboard_oldest_critical"]).iloc[0]
+        return theme.alert_line("bad", f"{int(s.open_critical)} critical alert{'s' if s.open_critical > 1 else ''} need attention",
+                                f"Oldest: {oldest.metric_type} {oldest.metric_value} on {oldest.device_name} since "
+                                f"{oldest.created_at:%d %b %H:%M}. Group related alerts into an incident on the Alerts page.",
+                                updated)
+    return theme.alert_line("ok", "All systems nominal", "No critical alerts are open.", updated)
+
+
+def _hero(s):
+    devices, alerts = int(s.devices), int(s.alerts)
+    health = theme.health_panel(
+        _pct(s.devices_up, devices),
+        [(_pct(s.devices_up, devices), theme.GREEN), (_pct(s.devices_degraded, devices), theme.AMBER),
+         (_pct(s.devices_maintenance, devices), theme.SLATE), (_pct(s.devices_down, devices), theme.RED)],
+        [("Up", int(s.devices_up), "ok"), ("Degraded", int(s.devices_degraded), "warn"),
+         ("Maintenance", int(s.devices_maintenance), "idle"), ("Down", int(s.devices_down), "bad")])
+    minutes = s.avg_resolution_minutes
+    if minutes is None or minutes != minutes:
+        resolution, unit = "--", ""
+    elif minutes >= 120:
+        resolution, unit = f"{minutes / 60:.1f}", "h"
+    else:
+        resolution, unit = f"{minutes:.0f}", "min"
+    open_alerts = int(s.open_critical + s.open_warning + s.open_info)
+    tiles = [
+        theme.tile("Open alerts", "alert", open_alerts, f"/ {alerts}",
+                   f"{int(s.open_critical)} critical · {int(s.open_warning)} warning",
+                   theme.RED if s.open_critical else theme.AMBER),
+        theme.tile("Open incidents", "incident", int(s.open_incidents), f"/ {int(s.incidents)}",
+                   f"{int(s.resolved_incidents)} resolved · {alerts - int(s.grouped_alerts)} alerts unassigned", theme.CYAN),
+        theme.tile("MTTR", "clock", resolution, unit,
+                   f"Mean time to resolve, over {int(s.resolved_incidents)} resolved incidents", theme.VIOLET),
+        theme.tile("Devices", "server", devices, "",
+                   f"{int(s.devices_down)} down · {int(s.devices_degraded)} degraded · {int(s.devices_maintenance)} maintenance",
+                   theme.GREEN),
+    ]
+    return theme.hero(health, tiles)
+
+
+def _pipeline(s):
+    counts = q(db.APP_SQL["dashboard_incident_status_counts"]).set_index("incident_status")["n"]
+    steps = [(status.replace("_", " "), int(counts.get(status, 0)), color) for status, color in LIFECYCLE]
+    grouped = _pct(s.grouped_alerts, s.alerts)
+    return theme.pipeline(steps, "Alerts grouped", f"{grouped:.1f}%", grouped,
+                          f"{int(s.grouped_alerts)} of {int(s.alerts)} alerts belong to an incident")
+
+
+def _alerts_over_time():
+    with st.container(border=True):
+        st.html(theme.card_head("Alert activity", "Trigger-raised alerts per hour, last 48 hours", "trg_metric_raises_alert"))
+        trend = q(db.APP_SQL["dashboard_alerts_by_hour"])
+        if trend.empty:
+            st.info("No alerts in the last 48 hours. Run python db/seed.py to refresh the sample data.")
+            return
+        fig = px.bar(trend, x="hour", y="alerts", color="severity", color_discrete_map=theme.SEVERITY_COLORS)
+        st.plotly_chart(theme.style_figure(fig, 320), use_container_width=True)
+
+
+def _alert_feed():
+    with st.container(border=True):
+        st.html(theme.card_head("Live alert feed", "Newest alerts, raised by the trigger from metric readings", "alert ⋈ metric ⋈ device"))
+        feed = q(db.APP_SQL["dashboard_alert_feed"])
+        rows = [(r.severity, f"{r.created_at:%d %b %H:%M}", r.device_name, f"{r.metric_type} = {r.metric_value}", r.alert_status)
+                for r in feed.itertuples()]
+        st.html(theme.alert_feed(rows) if rows else '<div class="nc-card-sub">No alerts yet.</div>')
+
+
+def _latest_cpu():
+    with st.container(border=True):
+        st.html(theme.card_head("CPU load by device", "Newest cpu_percent reading; dashed lines mark the 80 % and 90 % "
+                                "trigger thresholds", "DISTINCT ON"))
+        cpu = q(db.APP_SQL["dashboard_latest_cpu"])
+        cpu["metric_value"] = cpu["metric_value"].astype(float)
+        colors = [theme.RED if v >= 90 else theme.AMBER if v >= 80 else theme.CYAN for v in cpu["metric_value"]]
+        fig = go.Figure(go.Bar(x=cpu["device_name"], y=cpu["metric_value"], marker_color=colors,
+                               hovertemplate="%{x}: %{y:.1f} %<extra></extra>"))
+        for level, color in ((80, theme.AMBER), (90, theme.RED)):
+            fig.add_hline(y=level, line_dash="dash", line_color=color, line_width=1)
+        fig.update_yaxes(range=[0, 100])
+        st.plotly_chart(theme.style_figure(fig), use_container_width=True)
+
+
+def _top_devices_and_incidents():
+    with st.container(border=True):
+        st.html(theme.card_head("Noisiest devices", "Alerts reached through each device's readings", "v_device_alert_counts"))
+        top = q(db.APP_SQL["dashboard_top_alert_devices"]).sort_values("alert_count")
+        fig = px.bar(top, x="alert_count", y="device_name", orientation="h", color_discrete_sequence=[theme.VIOLET])
+        st.plotly_chart(theme.style_figure(fig, 170).update_layout(margin=dict(l=100)), use_container_width=True)
+        st.html(theme.card_head("Open incidents", "", "v_open_incidents"))
+        incidents = q(db.APP_SQL["dashboard_open_incident_list"])
+        if incidents.empty:
+            st.caption("No open incidents.")
+        else:
+            st.dataframe(incidents, use_container_width=True, hide_index=True)
+
 
 def render():
-    d=q(db.APP_SQL['dashboard_device_status_counts']); a=q(db.APP_SQL['dashboard_open_alerts_by_severity']); i=q(db.APP_SQL['dashboard_open_incidents']); r=q(db.APP_SQL['dashboard_avg_resolution_minutes'])
-    cols=st.columns(6)
-    for col,status in zip(cols[:2],["UP","DOWN"]): col.metric(f"Devices {status}",int(d.loc[d.status==status,"n"].sum()) if not d.empty else 0)
-    for col,sev in zip(cols[2:5],["CRITICAL","WARNING","INFO"]): col.metric(f"Open {sev.lower()} alerts",int(a.loc[a.severity==sev,"n"].sum()) if not a.empty else 0)
-    cols[5].metric("Open incidents",int(i.iloc[0,0]) if not i.empty else 0); st.metric("Average resolution time (minutes)",round(float(r.iloc[0,0] or 0),1) if not r.empty else 0)
-    l,rcol=st.columns(2)
-    with l:
-        trend=q(db.APP_SQL['dashboard_alerts_by_hour']); st.subheader("Alerts over time")
-        if not trend.empty: st.plotly_chart(px.line(trend,x="hour",y="alerts",color="severity"),use_container_width=True)
-        else: st.info("No alerts in the last 48 hours. Sample data is relative to the seed time; run python db/seed.py to refresh it.")
-    with rcol:
-        top=q(db.APP_SQL['dashboard_top_alert_devices']); st.subheader("Top devices by alerts")
-        if not top.empty: st.plotly_chart(px.bar(top,x="device_name",y="alert_count"),use_container_width=True)
-    st.subheader("Latest CPU per device"); st.dataframe(q(db.APP_SQL['dashboard_latest_cpu']),use_container_width=True,hide_index=True)
+    s = q(db.APP_SQL["dashboard_summary"]).iloc[0]
+    st.html(_status_line(s))
+    st.html(_hero(s))
+    st.html(_pipeline(s))
+    left, right = st.columns([3, 2])
+    with left:
+        _alerts_over_time()
+    with right:
+        _alert_feed()
+    left, right = st.columns([3, 2])
+    with left:
+        _latest_cpu()
+    with right:
+        _top_devices_and_incidents()

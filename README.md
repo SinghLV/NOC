@@ -1,6 +1,6 @@
 # Network Operations Centre (NOC) Monitoring and Incident Management System
 
-A database-first prototype for a Network Operations Centre. One normalised PostgreSQL database stores network devices, their interfaces and IP addresses, links between devices and the VLANs they carry, monitoring readings, the alerts those readings raise and the incidents opened to resolve them. A Streamlit web app on top makes the database easy to explore and demonstrate.
+A database-first prototype for a Network Operations Centre. One normalised PostgreSQL database stores network devices, their interfaces and IP addresses, links between devices and the VLANs they carry, monitoring readings, the alerts those readings raise and the incidents opened to resolve them. A Streamlit web app on top, styled as a dark NOC operations console, makes the database easy to explore and demonstrate.
 
 Everything is traceable through foreign keys: **device → interface → IP address** and **device → metric reading → alert → incident**.
 
@@ -10,6 +10,7 @@ Everything is traceable through foreign keys: **device → interface → IP addr
 - **Constraints**: primary, foreign, NOT NULL, UNIQUE (`mac_address`, `vlan_number`) and CHECK constraints. Wrong inserts are rejected, and the app explains why.
 - **Triggers**: a reading over a threshold raises an alert automatically; resolving an incident stamps its time and resolves its alerts.
 - **Views and reports**: ten named SQL reports in `db/queries.sql`, shown in the app with their SQL and live results.
+- **Console interface**: navigation across the top (Monitor, Operations, Database, Insights), a status bar with live indicators for critical alerts, open incidents, ledger integrity and telemetry freshness, and a Dashboard with a network-health ring, MTTR and alert tiles, an incident lifecycle pipeline and a live alert feed.
 - **Screens**:
   - Dashboard, Devices, Interfaces and IPs, Links and VLANs (with a topology graph), Metrics, Alerts, Incidents.
   - Reports and a Design and Constraints screen (ER relationships, mapping, normalisation and rolled-back invalid operations).
@@ -137,7 +138,7 @@ pytest
 | `READONLY_DATABASE_URL` | the read-only SQL Console (`noc_readonly` login, created by the seed) |
 | `TEST_DATABASE_URL` | the tests; must differ from `DATABASE_URL` |
 
-The look of the app (light theme, green accent, dark sidebar) is set in `.streamlit/config.toml`.
+The colours and fonts (dark console theme, cyan and violet accents, Space Grotesk and JetBrains Mono) are set in `.streamlit/config.toml`; the console components and their styles are in `modules/theme.py`. The fonts load from Google Fonts, so without internet the app falls back to the browser's default fonts.
 
 The passwords in `.env.example`, `docker-compose.yml` and `db/extensions.sql` are local development values. Change them before exposing the database beyond your own machine.
 
@@ -156,13 +157,14 @@ Resolution time is derived in a view, never stored.
 
 ```text
 app.py                  Streamlit entry point and navigation
-.streamlit/config.toml  app theme
+.streamlit/config.toml  app theme: colours and fonts
 db/schema.sql           the nine relations, indexes, triggers and views
 db/extensions.sql       add-on tables: audit ledger, anomaly scores, saved queries, read-only role
 db/seed.py              deterministic sample data
 db/queries.sql          named report queries
 db/ground_truth.csv     anomaly labels written by the seed
 modules/data_access.py  all application SQL
+modules/theme.py        console look: styles, icons, status lights, dashboard components
 modules/*.py            one module per screen, plus helpers
 tests/                  pytest suite
 docker-compose.yml      PostgreSQL 16 in Docker

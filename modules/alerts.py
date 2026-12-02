@@ -4,7 +4,7 @@ from modules import data_access as db
 from modules.ui_common import q, err, devices
 
 def render():
-    st.subheader("Alerts"); c1,c2,c3=st.columns(3); sev=c1.multiselect("Severity",["INFO","WARNING","CRITICAL"],default=["INFO","WARNING","CRITICAL"]); statuses=c2.multiselect("Status",["OPEN","ACKNOWLEDGED","RESOLVED"],default=["OPEN","ACKNOWLEDGED"]); d=devices(); device=c3.selectbox("Device",["All"]+d.device_name.tolist())
+    c1,c2,c3=st.columns(3); sev=c1.multiselect("Severity",["INFO","WARNING","CRITICAL"],default=["INFO","WARNING","CRITICAL"]); statuses=c2.multiselect("Status",["OPEN","ACKNOWLEDGED","RESOLVED"],default=["OPEN","ACKNOWLEDGED"]); d=devices(); device=c3.selectbox("Device",["All"]+d.device_name.tolist())
     alerts=db.alerts_for_filter(sev,statuses,device); st.dataframe(alerts,use_container_width=True,hide_index=True); free=alerts[alerts.incident_id.isna()] if not alerts.empty else alerts
     if not free.empty:
         selected=st.multiselect("Unassigned alert IDs",free.alert_id.tolist())

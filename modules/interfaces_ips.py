@@ -4,7 +4,7 @@ from modules import data_access as db
 from modules.ui_common import q, err, devices
 
 def render():
-    st.subheader("Interfaces and IP addresses"); d=devices()
+    d=devices()
     if not d.empty:
         opts={f"{x.device_name} (#{x.device_id})":x.device_id for x in d.itertuples()}
         with st.form("new_interface"):

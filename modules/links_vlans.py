@@ -6,7 +6,7 @@ import networkx as nx
 import plotly.graph_objects as go
 
 def render():
-    st.subheader("Links and VLANs"); d=devices(); vlans=q(db.APP_SQL['vlans_list']); names={x.device_id:x.device_name for x in d.itertuples()}
+    d=devices(); vlans=q(db.APP_SQL['vlans_list']); names={x.device_id:x.device_name for x in d.itertuples()}
     if len(d)>=2:
         opts={x.device_name:x.device_id for x in d.itertuples()}
         with st.form("new_link"):

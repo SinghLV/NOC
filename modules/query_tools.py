@@ -172,7 +172,6 @@ def _sandbox():
 
 
 def render():
-    st.subheader("Query Builder and SQL Console")
     builder, console, sandbox = st.tabs(["Query Builder", "SQL Console (read-only)", "Sandbox mode"])
     with builder:
         _builder()

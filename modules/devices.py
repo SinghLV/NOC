@@ -4,7 +4,7 @@ from modules import data_access as db
 from modules.ui_common import q, err, devices, blank_if_null
 
 def render():
-    st.subheader("Devices"); df=devices(); term=st.text_input("Search")
+    df=devices(); term=st.text_input("Search")
     status_filter=st.multiselect("Filter by status",["UP","DOWN","DEGRADED","MAINTENANCE"])
     if term and not df.empty: df=df[df.device_name.str.contains(term,case=False,na=False)]
     if status_filter and not df.empty: df=df[df.status.isin(status_filter)]

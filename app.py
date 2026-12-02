@@ -1,35 +1,124 @@
-"""Streamlit entry point for the NOC prototype."""
+"""Streamlit entry point: the page registry, top navigation and the shared shell (console bar, page header)."""
+from collections import namedtuple
 from pathlib import Path
+
+import psycopg2
 import streamlit as st
 from dotenv import load_dotenv
+
 from modules import (ai_insights, alerts, analytics, audit_ledger, dashboard, design_demo, devices, incidents,
-                     interfaces_ips, links_vlans, metrics, query_tools, report_center, reports, topology_3d)
+                     interfaces_ips, links_vlans, metrics, query_tools, report_center, reports, theme, topology_3d)
+from modules import data_access as db
 
 load_dotenv(Path(__file__).with_name(".env"))
-st.set_page_config(page_title="NOC Monitor", page_icon="🖧", layout="wide")
-st.title("Network Operations Center")
-st.caption("Monitoring and incident management prototype · PostgreSQL-backed")
-CORE_SCREENS = {
-    "Dashboard": dashboard.render,
-    "Devices": devices.render,
-    "Interfaces and IPs": interfaces_ips.render,
-    "Links and VLANs": links_vlans.render,
-    "Metrics": metrics.render,
-    "Alerts": alerts.render,
-    "Incidents": incidents.render,
-    "Reports (SQL Explorer)": reports.render,
-    "Design and Constraints demo": design_demo.render,
+st.set_page_config(page_title="NOC Monitor", page_icon=":material/hub:", layout="wide")
+
+# One entry per screen: navigation label and icon, URL, renderer, and the header shown above it.
+Screen = namedtuple("Screen", "title icon url render heading subtitle actions")
+SECTIONS = {
+    "Monitor": [
+        Screen("Dashboard", ":material/space_dashboard:", "dashboard", dashboard.render, "Network operations overview",
+               "Device status, threshold alerts and incident resolution, computed live from the PostgreSQL records.",
+               [("Reports", ":material/query_stats:", "reports"), ("Record a reading", ":material/bolt:", "metrics")]),
+        Screen("Devices", ":material/dns:", "devices", devices.render, "Devices",
+               "Search, add, edit and delete network devices, and inspect each one's interfaces, links, readings and alerts.", []),
+        Screen("Interfaces & IPs", ":material/settings_ethernet:", "interfaces", interfaces_ips.render, "Interfaces & IP addresses",
+               "Add interfaces to a device and several IP addresses to one interface, stored one IP per row (1NF).", []),
+        Screen("Links & VLANs", ":material/hub:", "links", links_vlans.render, "Links & VLANs",
+               "Create links between devices, assign VLANs through the link_vlan junction table and see the topology.", []),
+        Screen("Metrics", ":material/monitoring:", "metrics", metrics.render, "Monitoring metrics",
+               "Record a reading (the trigger raises an alert when it crosses a threshold) and chart readings per device.", []),
+    ],
+    "Operations": [
+        Screen("Alerts", ":material/notifications_active:", "alerts", alerts.render, "Alerts",
+               "Filter and acknowledge alerts, and group related ones into a new or existing incident in one transaction.", []),
+        Screen("Incidents", ":material/assignment_late:", "incidents", incidents.render, "Incidents",
+               "Change an incident's status and see its alerts and its resolution time, derived from opened_at and resolved_at.", []),
+    ],
+    "Database": [
+        Screen("Reports", ":material/query_stats:", "reports", reports.render, "Named report queries",
+               "Each card shows the SQL from db/queries.sql, a plain-English explanation and the live result.", []),
+        Screen("Design & constraints", ":material/schema:", "design", design_demo.render, "ER design & constraints",
+               "The ER relationships, ER-to-relational mapping and normalisation, plus invalid operations PostgreSQL refuses.", []),
+    ],
+    "Insights": [
+        Screen("Analytics Studio", ":material/insert_chart:", "analytics", analytics.render, "Analytics Studio",
+               "Every chart is drawn from a SQL query on the live database; open 'SQL' under a chart to see it.", []),
+        Screen("Query tools", ":material/terminal:", "query-tools", query_tools.render, "Query Builder & SQL Console",
+               "Compose safe SQL from the catalog, run read-only queries as noc_readonly, or try changes in a sandbox "
+               "that always rolls back.", []),
+        Screen("Report Center", ":material/description:", "report-center", report_center.render, "Report Center",
+               "Reports are built from the same SQL the app shows elsewhere; each section carries its SQL.", []),
+        Screen("AI Insights", ":material/psychology:", "ai-insights", ai_insights.render, "AI Insights",
+               "The trigger only knows fixed thresholds. These models learn what is normal for each device, flag unusual "
+               "readings and are scored against the labels in db/ground_truth.csv, which are never used for fitting.", []),
+        Screen("Audit Ledger", ":material/verified_user:", "audit-ledger", audit_ledger.render, "Audit Ledger",
+               "Triggers append a hash-chained row for every incident and alert change, like blocks in a blockchain. "
+               "UPDATE, DELETE and TRUNCATE are refused.", []),
+        Screen("3D Topology", ":material/view_in_ar:", "topology-3d", topology_3d.render, "3D topology",
+               "A rotatable view of devices and links, layered by network tier, coloured by status and sized by alert count.", []),
+    ],
 }
-ADDON_SCREENS = {
-    "Analytics Studio": analytics.render,
-    "Query Builder and SQL Console": query_tools.render,
-    "Report Center": report_center.render,
-    "AI Insights": ai_insights.render,
-    "Audit Ledger": audit_ledger.render,
-    "3D Topology": topology_3d.render,
-}
-SCREEN_RENDERERS = {**CORE_SCREENS, **ADDON_SCREENS}
-page = st.sidebar.radio("Navigate", list(SCREEN_RENDERERS),
-                        captions=[None] * (len(CORE_SCREENS) - 1) + ["Core screens above · add-ons below"]
-                        + [None] * len(ADDON_SCREENS))
-SCREEN_RENDERERS[page]()
+
+pages = {section: [st.Page(s.render, title=s.title, icon=s.icon, url_path=s.url, default=s.url == "dashboard")
+                   for s in screens] for section, screens in SECTIONS.items()}
+page_by_url = {s.url: page for section, screens in SECTIONS.items() for s, page in zip(screens, pages[section])}
+current = st.navigation(pages, position="top")
+section, screen = next((sec, s) for sec, screens in SECTIONS.items() for s in screens if s.title == current.title)
+
+
+def load_status():
+    """Status shown in the console bar, or the reason the database cannot be reached."""
+    try:
+        return db.query(db.APP_SQL["shell_status"]).iloc[0], None
+    except (psycopg2.Error, RuntimeError) as exc:
+        return None, str(exc).strip().splitlines()[0]
+
+
+def age(hours):
+    """'25 min ago', '3 h ago' or '2 d ago'."""
+    if hours is None or hours != hours:  # NULL arrives as None or NaN
+        return "no readings"
+    if hours < 1:
+        return f"{max(1, round(hours * 60))} min ago"
+    return f"{hours:.0f} h ago" if hours < 48 else f"{hours / 24:.0f} d ago"
+
+
+status, problem = load_status()
+st.html(theme.css())
+
+# ---------- Console bar: brand, database, live status lights and a refresh button ----------
+bar, refresh = st.columns([24, 1], vertical_alignment="center")
+if status is not None:
+    critical = int(status.open_critical)
+    fresh = status.hours_since_reading == status.hours_since_reading and status.hours_since_reading <= 6
+    chips = [
+        theme.chip(f"{critical} critical" if critical else "0 critical", "bad" if critical else "ok", pulse=bool(critical)),
+        theme.chip(f"{int(status.open_alerts)} open alerts", "warn" if status.open_alerts else "ok"),
+        theme.chip(f"{int(status.open_incidents)} open incidents", "warn" if status.open_incidents else "ok"),
+        theme.chip(f"ledger {'valid' if status.ledger_valid else 'BROKEN'} · {int(status.ledger_blocks)} blocks",
+                   "ok" if status.ledger_valid else "bad"),
+        theme.chip(f"telemetry {age(status.hours_since_reading)}", "ok" if fresh else "warn", pulse=fresh),
+    ]
+    bar.html(theme.console_bar(status.database, status.server_version, chips))
+else:
+    bar.html(theme.console_bar("offline", "-", [theme.chip("database unreachable", "bad", pulse=True)]))
+refresh.button(":material/refresh:", key="refresh", help="Reload the data from PostgreSQL")
+
+# ---------- Page header with optional actions ----------
+path = [status.database if status is not None else "noc", section.lower(), screen.url]
+if screen.actions:
+    head, actions = st.columns([3, 2], vertical_alignment="bottom")
+    head.html(theme.page_header(path, screen.heading, screen.subtitle))
+    with actions.container(key="head_actions", horizontal=True, horizontal_alignment="right"):
+        for label, action_icon, url in screen.actions:
+            st.page_link(page_by_url[url], label=label, icon=action_icon)
+else:
+    st.html(theme.page_header(path, screen.heading, screen.subtitle))
+
+if status is None:
+    st.html(theme.alert_line("bad", "Cannot reach the database",
+                             f"{problem}. Start PostgreSQL, check DATABASE_URL in .env, then run python db/seed.py."))
+    st.stop()
+
+current.run()

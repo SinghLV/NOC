@@ -101,10 +101,37 @@ def report_queries():
 # Screen SQL statements are centralized here. Comments describe each statement's purpose.
 APP_SQL = {
     "devices_list": "SELECT device_id,device_name,device_type,management_ip,status FROM network_device ORDER BY device_name",  # Populate device search and selector controls.
-    "dashboard_device_status_counts": "SELECT status,COUNT(*) n FROM network_device GROUP BY status",  # Count devices for dashboard status cards.
-    "dashboard_open_alerts_by_severity": "SELECT severity,COUNT(*) n FROM alert WHERE alert_status='OPEN' GROUP BY severity",  # Count open alerts by severity.
-    "dashboard_open_incidents": "SELECT COUNT(*) n FROM incident WHERE incident_status IN ('OPEN','IN_PROGRESS')",  # Count active incidents.
-    "dashboard_avg_resolution_minutes": "SELECT AVG(EXTRACT(EPOCH FROM resolution_time)/60) minutes FROM v_incident_resolution_time",  # Average derived resolution duration in minutes.
+    # Sidebar and top bar status: which database, how fresh the readings are, open work and ledger integrity.
+    "shell_status": """SELECT current_database() AS database,
+       split_part(current_setting('server_version'), ' ', 1) AS server_version,
+       EXTRACT(EPOCH FROM now() - (SELECT MAX(recorded_at) FROM monitoring_metric)) / 3600 AS hours_since_reading,
+       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN') AS open_alerts,
+       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN' AND severity = 'CRITICAL') AS open_critical,
+       (SELECT COUNT(*) FROM v_open_incidents) AS open_incidents,
+       v.is_valid AS ledger_valid, v.rows_checked AS ledger_blocks
+FROM fn_verify_audit_chain() AS v""",
+    # Dashboard KPI cards: device status, open alerts by severity, incident counts and derived resolution time in one row.
+    "dashboard_summary": """SELECT
+       (SELECT COUNT(*) FROM network_device) AS devices,
+       (SELECT COUNT(*) FROM network_device WHERE status = 'UP') AS devices_up,
+       (SELECT COUNT(*) FROM network_device WHERE status = 'DEGRADED') AS devices_degraded,
+       (SELECT COUNT(*) FROM network_device WHERE status = 'MAINTENANCE') AS devices_maintenance,
+       (SELECT COUNT(*) FROM network_device WHERE status = 'DOWN') AS devices_down,
+       (SELECT COUNT(*) FROM alert) AS alerts,
+       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN' AND severity = 'CRITICAL') AS open_critical,
+       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN' AND severity = 'WARNING') AS open_warning,
+       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN' AND severity = 'INFO') AS open_info,
+       (SELECT COUNT(*) FROM alert WHERE alert_status = 'ACKNOWLEDGED') AS acknowledged,
+       (SELECT COUNT(*) FROM alert WHERE incident_id IS NOT NULL) AS grouped_alerts,
+       (SELECT COUNT(*) FROM incident) AS incidents,
+       (SELECT COUNT(*) FROM v_open_incidents) AS open_incidents,
+       (SELECT COUNT(*) FROM v_incident_resolution_time) AS resolved_incidents,
+       (SELECT AVG(EXTRACT(EPOCH FROM resolution_time) / 60) FROM v_incident_resolution_time) AS avg_resolution_minutes,
+       EXTRACT(EPOCH FROM now() - (SELECT MAX(recorded_at) FROM monitoring_metric)) / 3600 AS hours_since_reading""",
+    "dashboard_incident_status_counts": "SELECT incident_status, COUNT(*) AS n FROM incident GROUP BY incident_status",  # Incidents per lifecycle state for the status chips.
+    "dashboard_oldest_critical": "SELECT a.created_at, d.device_name, m.metric_type, m.metric_value FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) WHERE a.alert_status = 'OPEN' AND a.severity = 'CRITICAL' ORDER BY a.created_at LIMIT 1",  # The longest-waiting open critical alert, for the dashboard banner.
+    "dashboard_alert_feed": "SELECT a.severity, a.alert_status, a.created_at, d.device_name, m.metric_type, m.metric_value FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) ORDER BY a.created_at DESC, a.alert_id DESC LIMIT 7",  # The newest alerts with their device and reading, for the live feed.
+    "dashboard_open_incident_list": "SELECT incident_id, priority, incident_status, description, alert_count, opened_at FROM v_open_incidents ORDER BY opened_at",  # Open and in-progress incidents with their alert counts.
     "dashboard_alerts_by_hour": "SELECT date_trunc('hour',created_at) AS hour,severity,COUNT(*) AS alerts FROM alert WHERE created_at>=now()-interval '48 hours' GROUP BY 1,2 ORDER BY 1",  # Aggregate alert volume for the 48-hour chart.
     "dashboard_top_alert_devices": "SELECT device_name,alert_count FROM v_device_alert_counts ORDER BY alert_count DESC LIMIT 5",  # Select five devices with the most alerts.
     "dashboard_latest_cpu": "SELECT DISTINCT ON (d.device_id) d.device_name,m.metric_value,m.recorded_at FROM monitoring_metric m JOIN network_device d USING(device_id) WHERE m.metric_type='cpu_percent' ORDER BY d.device_id,m.recorded_at DESC",  # Show each device's most recent CPU reading.
