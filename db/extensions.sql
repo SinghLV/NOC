@@ -156,6 +156,65 @@ CREATE TABLE IF NOT EXISTS saved_query (
 );
 
 
+-- ===== Extension 5: NOC automation (device status follows alerts, response-time targets) =====
+-- A critical alert marks its device DEGRADED. Devices that are DOWN or in MAINTENANCE keep their status.
+CREATE OR REPLACE FUNCTION fn_alert_degrades_device() RETURNS trigger AS $$
+BEGIN
+  IF NEW.severity = 'CRITICAL' THEN
+    UPDATE network_device SET status = 'DEGRADED'
+    WHERE status = 'UP'
+      AND device_id = (SELECT device_id FROM monitoring_metric WHERE metric_id = NEW.metric_id);
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_alert_degrades_device ON alert;
+CREATE TRIGGER trg_alert_degrades_device AFTER INSERT ON alert
+FOR EACH ROW EXECUTE FUNCTION fn_alert_degrades_device();
+
+-- When a device's last open or acknowledged critical alert is resolved, a DEGRADED device returns to UP.
+CREATE OR REPLACE FUNCTION fn_alert_recovers_device() RETURNS trigger AS $$
+DECLARE
+  v_device INT;
+BEGIN
+  SELECT device_id INTO v_device FROM monitoring_metric WHERE metric_id = NEW.metric_id;
+  IF NOT EXISTS (
+    SELECT 1 FROM alert a JOIN monitoring_metric m USING (metric_id)
+    WHERE m.device_id = v_device AND a.severity = 'CRITICAL' AND a.alert_status IN ('OPEN', 'ACKNOWLEDGED')
+  ) THEN
+    UPDATE network_device SET status = 'UP' WHERE device_id = v_device AND status = 'DEGRADED';
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS trg_alert_recovers_device ON alert;
+CREATE TRIGGER trg_alert_recovers_device AFTER UPDATE OF alert_status ON alert
+FOR EACH ROW WHEN (NEW.alert_status = 'RESOLVED' AND OLD.alert_status IS DISTINCT FROM 'RESOLVED')
+EXECUTE FUNCTION fn_alert_recovers_device();
+
+-- Response-time targets: how long an alert of each severity may stay unacknowledged (one row per severity).
+CREATE TABLE IF NOT EXISTS alert_sla (
+  severity     VARCHAR(20) PRIMARY KEY CHECK (severity IN ('INFO', 'WARNING', 'CRITICAL')),
+  ack_minutes  INT NOT NULL CHECK (ack_minutes > 0)
+);
+INSERT INTO alert_sla (severity, ack_minutes) VALUES ('CRITICAL', 15), ('WARNING', 60), ('INFO', 240)
+ON CONFLICT (severity) DO NOTHING;
+
+-- Open alerts that nobody acknowledged within their severity's response time, with how long they have waited.
+CREATE OR REPLACE VIEW v_sla_breaches AS
+SELECT a.alert_id, a.severity, d.device_name, m.metric_type, m.metric_value, a.created_at,
+       s.ack_minutes AS sla_minutes,
+       FLOOR(EXTRACT(EPOCH FROM now() - a.created_at) / 60)::INT AS minutes_open
+FROM alert a
+JOIN alert_sla s USING (severity)
+JOIN monitoring_metric m USING (metric_id)
+JOIN network_device d USING (device_id)
+WHERE a.alert_status = 'OPEN'
+  AND a.created_at < now() - make_interval(mins => s.ack_minutes);
+
+
 -- ===== Extension 4: Read-only role for the SQL console & Query Builder =====
 DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'noc_readonly') THEN

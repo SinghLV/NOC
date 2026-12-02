@@ -108,6 +108,7 @@ APP_SQL = {
        (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN') AS open_alerts,
        (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN' AND severity = 'CRITICAL') AS open_critical,
        (SELECT COUNT(*) FROM v_open_incidents) AS open_incidents,
+       (SELECT COUNT(*) FROM v_sla_breaches) AS sla_breaches,
        v.is_valid AS ledger_valid, v.rows_checked AS ledger_blocks
 FROM fn_verify_audit_chain() AS v""",
     # Dashboard KPI cards: device status, open alerts by severity, incident counts and derived resolution time in one row.
@@ -127,9 +128,20 @@ FROM fn_verify_audit_chain() AS v""",
        (SELECT COUNT(*) FROM v_open_incidents) AS open_incidents,
        (SELECT COUNT(*) FROM v_incident_resolution_time) AS resolved_incidents,
        (SELECT AVG(EXTRACT(EPOCH FROM resolution_time) / 60) FROM v_incident_resolution_time) AS avg_resolution_minutes,
+       (SELECT COUNT(*) FROM v_sla_breaches) AS sla_breaches,
+       (SELECT COUNT(*) FILTER (WHERE severity = 'CRITICAL') FROM v_sla_breaches) AS critical_breaches,
        EXTRACT(EPOCH FROM now() - (SELECT MAX(recorded_at) FROM monitoring_metric)) / 3600 AS hours_since_reading""",
     "dashboard_incident_status_counts": "SELECT incident_status, COUNT(*) AS n FROM incident GROUP BY incident_status",  # Incidents per lifecycle state for the status chips.
     "dashboard_oldest_critical": "SELECT a.created_at, d.device_name, m.metric_type, m.metric_value FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) WHERE a.alert_status = 'OPEN' AND a.severity = 'CRITICAL' ORDER BY a.created_at LIMIT 1",  # The longest-waiting open critical alert, for the dashboard banner.
+    # Live simulator: each reporting device's typical (median) value per metric; DOWN and MAINTENANCE devices send nothing.
+    "sim_baselines": """SELECT m.device_id, m.metric_type,
+       percentile_cont(0.5) WITHIN GROUP (ORDER BY m.metric_value)::float AS typical
+FROM monitoring_metric m JOIN network_device d USING (device_id)
+WHERE d.status NOT IN ('DOWN', 'MAINTENANCE')
+GROUP BY m.device_id, m.metric_type""",
+    "sim_insert": "INSERT INTO monitoring_metric (device_id, metric_type, metric_value) VALUES %s RETURNING metric_id",  # Store one tick of simulated readings; the trigger raises any alerts.
+    "sim_alerts_raised": "SELECT a.severity, d.device_name, m.metric_type, m.metric_value FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) WHERE a.metric_id = ANY(%s) ORDER BY a.alert_id",  # The alerts the trigger raised for those readings, for the live pop-ups.
+    "sla_breaches": "SELECT alert_id, severity, device_name, metric_type, metric_value, created_at, sla_minutes, minutes_open FROM v_sla_breaches ORDER BY minutes_open - sla_minutes DESC",  # Open alerts past their response-time target.
     "dashboard_alert_feed": "SELECT a.severity, a.alert_status, a.created_at, d.device_name, m.metric_type, m.metric_value FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) ORDER BY a.created_at DESC, a.alert_id DESC LIMIT 7",  # The newest alerts with their device and reading, for the live feed.
     "dashboard_open_incident_list": "SELECT incident_id, priority, incident_status, description, alert_count, opened_at FROM v_open_incidents ORDER BY opened_at",  # Open and in-progress incidents with their alert counts.
     "dashboard_alerts_by_hour": "SELECT date_trunc('hour',created_at) AS hour,severity,COUNT(*) AS alerts FROM alert WHERE created_at>=now()-interval '48 hours' GROUP BY 1,2 ORDER BY 1",  # Aggregate alert volume for the 48-hour chart.
@@ -185,6 +197,14 @@ def alerts_for_filter(severities, statuses, device_name="All"):
         sql += APP_SQL["alert_device_filter"]
         params.append(device_name)
     return query(sql + APP_SQL["alert_order"], tuple(params))
+
+
+def insert_readings(readings):
+    """Insert simulated (device_id, metric_type, value) readings in one transaction; returns the alerts they raised."""
+    with connection() as conn, conn.cursor() as cur:
+        ids = [row[0] for row in execute_values(cur, APP_SQL["sim_insert"], readings, fetch=True)]
+        cur.execute(APP_SQL["sim_alerts_raised"], (ids,))
+        return cur.fetchall()
 
 
 def explain_analyze(sql, params=()):

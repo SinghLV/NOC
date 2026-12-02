@@ -7,7 +7,8 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from modules import (ai_insights, alerts, analytics, audit_ledger, dashboard, design_demo, devices, incidents,
-                     interfaces_ips, links_vlans, metrics, query_tools, report_center, reports, theme, topology_3d)
+                     interfaces_ips, links_vlans, metrics, query_tools, report_center, reports, simulator, theme,
+                     topology_3d)
 from modules import data_access as db
 
 load_dotenv(Path(__file__).with_name(".env"))
@@ -17,8 +18,9 @@ st.set_page_config(page_title="NOC Monitor", page_icon=":material/hub:", layout=
 Screen = namedtuple("Screen", "title icon url render heading subtitle actions")
 SECTIONS = {
     "Monitor": [
-        Screen("Dashboard", ":material/space_dashboard:", "dashboard", dashboard.render, "Network operations overview",
-               "Device status, threshold alerts and incident resolution, computed live from the PostgreSQL records.",
+        Screen("Dashboard", ":material/space_dashboard:", "dashboard", dashboard.render, "Enterprise network operations",
+               "Device health, threshold alerts, response-time targets and incident resolution across the network, computed live "
+               "from the PostgreSQL records.",
                [("Reports", ":material/query_stats:", "reports"), ("Record a reading", ":material/bolt:", "metrics")]),
         Screen("Devices", ":material/dns:", "devices", devices.render, "Devices",
                "Search, add, edit and delete network devices, and inspect each one's interfaces, links, readings and alerts.", []),
@@ -91,22 +93,43 @@ def age(hours):
 status, problem = load_status()
 st.html(theme.css())
 
-# ---------- Status bar: name, database, live status lights, light/dark switch and a refresh button ----------
-bar, mode, refresh = st.columns([16, 4, 1], vertical_alignment="center")
-if status is not None:
-    critical = int(status.open_critical)
-    fresh = status.hours_since_reading == status.hours_since_reading and status.hours_since_reading <= 6
-    chips = [
-        theme.chip(f"{critical} critical" if critical else "0 critical", "bad" if critical else "ok", pulse=bool(critical)),
-        theme.chip(f"{int(status.open_alerts)} open alerts", "warn" if status.open_alerts else "ok"),
-        theme.chip(f"{int(status.open_incidents)} open incidents", "warn" if status.open_incidents else "ok"),
-        theme.chip(f"ledger {'valid' if status.ledger_valid else 'BROKEN'} · {int(status.ledger_blocks)} blocks",
-                   "ok" if status.ledger_valid else "bad"),
-        theme.chip(f"telemetry {age(status.hours_since_reading)}", "ok" if fresh else "warn", pulse=fresh),
+# ---------- Status bar: name, database, live status lights, live/theme switches and a refresh button ----------
+LIVE_KEY = "live"
+
+
+def status_chips(s):
+    critical, breaches = int(s.open_critical), int(s.sla_breaches)
+    fresh = s.hours_since_reading == s.hours_since_reading and s.hours_since_reading <= 6
+    return [
+        theme.chip(f"{critical} critical", "bad" if critical else "ok", pulse=bool(critical)),
+        theme.chip(f"{int(s.open_alerts)} open alerts", "warn" if s.open_alerts else "ok"),
+        theme.chip(f"{int(s.open_incidents)} open incidents", "warn" if s.open_incidents else "ok"),
+        theme.chip(f"{breaches} SLA breaches", "bad" if breaches else "ok"),
+        theme.chip(f"ledger {'valid' if s.ledger_valid else 'BROKEN'}", "ok" if s.ledger_valid else "bad"),
+        theme.chip("LIVE · streaming" if st.session_state.get(LIVE_KEY) else f"telemetry {age(s.hours_since_reading)}",
+                   "ok" if fresh else "warn", pulse=bool(st.session_state.get(LIVE_KEY))),
     ]
-    bar.html(theme.console_bar(status.database, status.server_version, chips))
-else:
-    bar.html(theme.console_bar("offline", "-", [theme.chip("database unreachable", "bad", pulse=True)]))
+
+
+def status_bar():
+    """Runs the live simulator when it is on, then redraws the status bar from fresh database counts."""
+    if st.session_state.get(LIVE_KEY):
+        for severity, device, metric, value in simulator.tick():
+            st.toast(f"**{severity}** alert on {device}: {metric} = {value}",
+                     icon=":material/error:" if severity == "CRITICAL" else ":material/warning:")
+    fresh_status, _ = load_status()
+    if fresh_status is not None:
+        st.html(theme.console_bar(fresh_status.database, fresh_status.server_version, status_chips(fresh_status)))
+    else:
+        st.html(theme.console_bar("offline", "-", [theme.chip("database unreachable", "bad", pulse=True)]))
+
+
+live_every = simulator.TICK_SECONDS if st.session_state.get(LIVE_KEY) and status is not None else None
+bar, live, mode, refresh = st.columns([14, 3, 4, 1], vertical_alignment="center")
+with bar:
+    st.fragment(status_bar, run_every=live_every)()
+live.toggle(":material/sensors: Live", key=LIVE_KEY, disabled=status is None,
+            help=f"Stream simulated readings every {simulator.TICK_SECONDS} s; the database raises the alerts")
 mode.segmented_control("Theme", theme.MODES, key=theme.MODE_KEY, default=theme.current_mode(),
                        format_func=lambda m: f":material/{'light_mode' if m == 'Light' else 'dark_mode'}: {m}",
                        label_visibility="collapsed", on_change=theme.keep_mode)

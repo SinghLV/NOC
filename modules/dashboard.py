@@ -4,7 +4,7 @@ from datetime import datetime
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
-from modules import data_access as db, theme
+from modules import data_access as db, simulator, theme
 from modules.ui_common import q
 
 LIFECYCLE = [("OPEN", theme.AMBER), ("IN_PROGRESS", theme.CYAN), ("RESOLVED", theme.GREEN), ("CLOSED", theme.VIOLET)]
@@ -57,9 +57,9 @@ def _hero(s):
                    f"{int(s.resolved_incidents)} resolved · {alerts - int(s.grouped_alerts)} alerts unassigned", theme.CYAN),
         theme.tile("MTTR", "clock", resolution, unit,
                    f"Mean time to resolve, over {int(s.resolved_incidents)} resolved incidents", theme.VIOLET),
-        theme.tile("Devices", "server", devices, "",
-                   f"{int(s.devices_down)} down · {int(s.devices_degraded)} degraded · {int(s.devices_maintenance)} maintenance",
-                   theme.GREEN),
+        theme.tile("SLA breaches", "timer", int(s.sla_breaches), "",
+                   f"{int(s.critical_breaches)} critical · open past their response time in alert_sla",
+                   theme.RED if s.sla_breaches else theme.GREEN),
     ]
     return theme.hero(health, tiles)
 
@@ -122,6 +122,12 @@ def _top_devices_and_incidents():
 
 
 def render():
+    # While live telemetry is on, the whole dashboard redraws itself every few seconds, like a NOC wall screen.
+    live = bool(st.session_state.get("live"))
+    st.fragment(_panels, run_every=simulator.TICK_SECONDS if live else None)()
+
+
+def _panels():
     s = q(db.APP_SQL["dashboard_summary"]).iloc[0]
     st.html(_status_line(s))
     st.html(_hero(s))

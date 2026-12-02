@@ -85,11 +85,11 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 84,2,latency_ms,5.88,0,normal,normal
 85,2,latency_ms,10.66,0,normal,normal
 86,2,latency_ms,9.27,0,normal,normal
-87,2,latency_ms,14.31,0,normal,normal
-88,2,latency_ms,14.92,0,normal,normal
-89,2,latency_ms,9.57,0,normal,normal
-90,2,latency_ms,280.0,1,threshold,Core 2 Latency critical (Threshold + ML)
-91,2,packet_loss_percent,0.32,0,normal,normal
+87,2,latency_ms,280.0,1,threshold,Core 2 Latency critical (Threshold + ML)
+88,2,latency_ms,12.78,0,normal,normal
+89,2,latency_ms,5.95,0,normal,normal
+90,2,latency_ms,8.92,0,normal,normal
+91,2,packet_loss_percent,0.14,0,normal,normal
 92,2,packet_loss_percent,0.2,0,normal,normal
 93,2,packet_loss_percent,0.13,0,normal,normal
 94,2,packet_loss_percent,0.12,0,normal,normal
@@ -105,10 +105,10 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 104,3,cpu_percent,36.4,0,normal,normal
 105,3,cpu_percent,33.04,0,normal,normal
 106,3,cpu_percent,33.87,0,normal,normal
-107,3,cpu_percent,35.81,0,normal,normal
-108,3,cpu_percent,34.33,0,normal,normal
-109,3,cpu_percent,41.97,0,normal,normal
-110,3,cpu_percent,91.0,1,threshold,Firewall 1 CPU critical (Threshold + ML)
+107,3,cpu_percent,91.0,1,threshold,Firewall 1 CPU critical (Threshold + ML)
+108,3,cpu_percent,35.81,0,normal,normal
+109,3,cpu_percent,35.94,0,normal,normal
+110,3,cpu_percent,30.69,0,normal,normal
 111,3,memory_percent,64.46,0,normal,normal
 112,3,memory_percent,59.87,0,normal,normal
 113,3,memory_percent,57.33,0,normal,normal
@@ -145,11 +145,11 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 144,3,packet_loss_percent,0.2,0,normal,normal
 145,3,packet_loss_percent,0.07,0,normal,normal
 146,3,packet_loss_percent,0.22,0,normal,normal
-147,3,packet_loss_percent,0.18,0,normal,normal
-148,3,packet_loss_percent,0.14,0,normal,normal
-149,3,packet_loss_percent,0.08,0,normal,normal
-150,3,packet_loss_percent,6.2,1,threshold,Firewall 1 Packet loss critical (Threshold + ML)
-151,4,cpu_percent,29.35,0,normal,normal
+147,3,packet_loss_percent,6.2,1,threshold,Firewall 1 Packet loss critical (Threshold + ML)
+148,3,packet_loss_percent,0.16,0,normal,normal
+149,3,packet_loss_percent,0.11,0,normal,normal
+150,3,packet_loss_percent,0.13,0,normal,normal
+151,4,cpu_percent,32.63,0,normal,normal
 152,4,cpu_percent,34.5,0,normal,normal
 153,4,cpu_percent,35.24,0,normal,normal
 154,4,cpu_percent,39.14,0,normal,normal
@@ -162,13 +162,13 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 161,4,memory_percent,61.63,0,normal,normal
 162,4,memory_percent,55.95,0,normal,normal
 163,4,memory_percent,62.7,0,normal,normal
-164,4,memory_percent,66.31,0,normal,normal
-165,4,memory_percent,52.81,0,normal,normal
-166,4,memory_percent,65.65,0,normal,normal
-167,4,memory_percent,60.89,0,normal,normal
-168,4,memory_percent,62.25,0,normal,normal
-169,4,memory_percent,53.38,0,normal,normal
-170,4,memory_percent,89.0,1,threshold,Firewall 2 Memory warning (Threshold + ML)
+164,4,memory_percent,89.0,1,threshold,Firewall 2 Memory warning (Threshold + ML)
+165,4,memory_percent,66.32,0,normal,normal
+166,4,memory_percent,59.05,0,normal,normal
+167,4,memory_percent,59.73,0,normal,normal
+168,4,memory_percent,56.87,0,normal,normal
+169,4,memory_percent,64.2,0,normal,normal
+170,4,memory_percent,55.18,0,normal,normal
 171,4,bandwidth_mbps,447.35,0,normal,normal
 172,4,bandwidth_mbps,438.22,0,normal,normal
 173,4,bandwidth_mbps,413.54,0,normal,normal
@@ -203,23 +203,23 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 202,5,cpu_percent,21.29,0,normal,normal
 203,5,cpu_percent,18.01,0,normal,normal
 204,5,cpu_percent,15.48,0,normal,normal
-205,5,cpu_percent,14.3,0,normal,normal
-206,5,cpu_percent,9.52,0,normal,normal
-207,5,cpu_percent,19.44,0,normal,normal
-208,5,cpu_percent,85.0,1,threshold,Dist switch 1 CPU warning (Threshold + ML)
+205,5,cpu_percent,85.0,1,threshold,Dist switch 1 CPU warning (Threshold + ML)
+206,5,cpu_percent,14.3,0,normal,normal
+207,5,cpu_percent,23.8,0,normal,normal
+208,5,cpu_percent,13.85,0,normal,normal
 209,5,cpu_percent,12.36,0,normal,normal
 210,5,cpu_percent,17.45,0,normal,normal
 211,5,memory_percent,38.04,0,normal,normal
 212,5,memory_percent,32.77,0,normal,normal
 213,5,memory_percent,40.59,0,normal,normal
-214,5,memory_percent,38.4,0,normal,normal
-215,5,memory_percent,41.25,0,normal,normal
-216,5,memory_percent,39.6,0,normal,normal
-217,5,memory_percent,36.65,0,normal,normal
-218,5,memory_percent,34.14,0,normal,normal
-219,5,memory_percent,43.83,0,normal,normal
-220,5,memory_percent,97.2,1,threshold,Dist switch 1 Memory critical (Threshold + ML)
-221,5,bandwidth_mbps,201.74,0,normal,normal
+214,5,memory_percent,97.2,1,threshold,Dist switch 1 Memory critical (Threshold + ML)
+215,5,memory_percent,38.4,0,normal,normal
+216,5,memory_percent,33.76,0,normal,normal
+217,5,memory_percent,40.53,0,normal,normal
+218,5,memory_percent,35.38,0,normal,normal
+219,5,memory_percent,38.09,0,normal,normal
+220,5,memory_percent,38.04,0,normal,normal
+221,5,bandwidth_mbps,148.56,0,normal,normal
 222,5,bandwidth_mbps,233.91,0,normal,normal
 223,5,bandwidth_mbps,267.49,0,normal,normal
 224,5,bandwidth_mbps,200.29,0,normal,normal
@@ -281,14 +281,14 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 280,6,bandwidth_mbps,197.4,0,normal,normal
 281,6,latency_ms,20.45,0,normal,normal
 282,6,latency_ms,27.52,0,normal,normal
-283,6,latency_ms,26.11,0,normal,normal
-284,6,latency_ms,30.32,0,normal,normal
-285,6,latency_ms,29.92,0,normal,normal
-286,6,latency_ms,18.53,0,normal,normal
-287,6,latency_ms,23.67,0,normal,normal
-288,6,latency_ms,26.35,0,normal,normal
-289,6,latency_ms,145.0,1,threshold,Dist switch 2 Latency warning (Threshold + ML)
-290,6,latency_ms,15.97,0,normal,normal
+283,6,latency_ms,145.0,1,threshold,Dist switch 2 Latency warning (Threshold + ML)
+284,6,latency_ms,26.11,0,normal,normal
+285,6,latency_ms,28.95,0,normal,normal
+286,6,latency_ms,21.29,0,normal,normal
+287,6,latency_ms,18.74,0,normal,normal
+288,6,latency_ms,25.45,0,normal,normal
+289,6,latency_ms,22.83,0,normal,normal
+290,6,latency_ms,20.3,0,normal,normal
 291,6,packet_loss_percent,0.16,0,normal,normal
 292,6,packet_loss_percent,0.26,0,normal,normal
 293,6,packet_loss_percent,0.17,0,normal,normal
@@ -301,15 +301,15 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 300,6,packet_loss_percent,0.22,0,normal,normal
 301,7,cpu_percent,25.68,0,normal,normal
 302,7,cpu_percent,19.4,0,normal,normal
-303,7,cpu_percent,19.08,0,normal,normal
-304,7,cpu_percent,14.51,0,normal,normal
-305,7,cpu_percent,17.91,0,normal,normal
-306,7,cpu_percent,18.56,0,normal,normal
-307,7,cpu_percent,17.13,0,normal,normal
-308,7,cpu_percent,13.45,0,normal,normal
-309,7,cpu_percent,15.17,0,normal,normal
-310,7,cpu_percent,92.0,1,threshold,Dist switch 3 CPU critical (Threshold + ML)
-311,7,memory_percent,34.77,0,normal,normal
+303,7,cpu_percent,92.0,1,threshold,Dist switch 3 CPU critical (Threshold + ML)
+304,7,cpu_percent,13.57,0,normal,normal
+305,7,cpu_percent,24.95,0,normal,normal
+306,7,cpu_percent,27.71,0,normal,normal
+307,7,cpu_percent,18.62,0,normal,normal
+308,7,cpu_percent,11.28,0,normal,normal
+309,7,cpu_percent,18.48,0,normal,normal
+310,7,cpu_percent,10.91,0,normal,normal
+311,7,memory_percent,38.36,0,normal,normal
 312,7,memory_percent,36.93,0,normal,normal
 313,7,memory_percent,35.21,0,normal,normal
 314,7,memory_percent,34.38,0,normal,normal
@@ -341,25 +341,25 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 340,7,latency_ms,22.72,0,normal,normal
 341,7,packet_loss_percent,0.15,0,normal,normal
 342,7,packet_loss_percent,0.33,0,normal,normal
-343,7,packet_loss_percent,0.15,0,normal,normal
-344,7,packet_loss_percent,0.2,0,normal,normal
-345,7,packet_loss_percent,0.19,0,normal,normal
-346,7,packet_loss_percent,0.08,0,normal,normal
-347,7,packet_loss_percent,0.15,0,normal,normal
-348,7,packet_loss_percent,0.08,0,normal,normal
-349,7,packet_loss_percent,3.5,1,threshold,Dist switch 3 Packet loss warning (Threshold + ML)
-350,7,packet_loss_percent,0.1,0,normal,normal
-351,8,cpu_percent,17.26,0,normal,normal
-352,8,cpu_percent,20.81,0,normal,normal
-353,8,cpu_percent,12.15,0,normal,normal
-354,8,cpu_percent,19.74,0,normal,normal
-355,8,cpu_percent,13.84,0,normal,normal
-356,8,cpu_percent,13.84,0,normal,normal
-357,8,cpu_percent,12.45,0,normal,normal
-358,8,cpu_percent,16.4,0,normal,normal
-359,8,cpu_percent,20.17,0,normal,normal
-360,8,cpu_percent,88.0,1,threshold,Dist switch 4 CPU warning (Threshold + ML)
-361,8,memory_percent,38.91,0,normal,normal
+343,7,packet_loss_percent,3.5,1,threshold,Dist switch 3 Packet loss warning (Threshold + ML)
+344,7,packet_loss_percent,0.15,0,normal,normal
+345,7,packet_loss_percent,0.24,0,normal,normal
+346,7,packet_loss_percent,0.21,0,normal,normal
+347,7,packet_loss_percent,0.1,0,normal,normal
+348,7,packet_loss_percent,0.26,0,normal,normal
+349,7,packet_loss_percent,0.06,0,normal,normal
+350,7,packet_loss_percent,0.05,0,normal,normal
+351,8,cpu_percent,88.0,1,threshold,Dist switch 4 CPU warning (Threshold + ML)
+352,8,cpu_percent,18.73,0,normal,normal
+353,8,cpu_percent,24.22,0,normal,normal
+354,8,cpu_percent,14.52,0,normal,normal
+355,8,cpu_percent,9.61,0,normal,normal
+356,8,cpu_percent,13.07,0,normal,normal
+357,8,cpu_percent,10.1,0,normal,normal
+358,8,cpu_percent,12.75,0,normal,normal
+359,8,cpu_percent,11.0,0,normal,normal
+360,8,cpu_percent,19.73,0,normal,normal
+361,8,memory_percent,40.59,0,normal,normal
 362,8,memory_percent,37.57,0,normal,normal
 363,8,memory_percent,39.75,0,normal,normal
 364,8,memory_percent,41.86,0,normal,normal
@@ -440,16 +440,16 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 439,9,latency_ms,24.58,0,normal,normal
 440,9,latency_ms,23.95,0,normal,normal
 441,9,packet_loss_percent,0.09,0,normal,normal
-442,9,packet_loss_percent,0.08,0,normal,normal
-443,9,packet_loss_percent,0.11,0,normal,normal
-444,9,packet_loss_percent,0.11,0,normal,normal
-445,9,packet_loss_percent,0.07,0,normal,normal
-446,9,packet_loss_percent,0.14,0,normal,normal
-447,9,packet_loss_percent,0.13,0,normal,normal
-448,9,packet_loss_percent,0.13,0,normal,normal
-449,9,packet_loss_percent,0.16,0,normal,normal
-450,9,packet_loss_percent,7.8,1,threshold,Access switch 1 Packet loss critical (Threshold + ML)
-451,10,cpu_percent,10.74,0,normal,normal
+442,9,packet_loss_percent,7.8,1,threshold,Access switch 1 Packet loss critical (Threshold + ML)
+443,9,packet_loss_percent,0.08,0,normal,normal
+444,9,packet_loss_percent,0.16,0,normal,normal
+445,9,packet_loss_percent,0.2,0,normal,normal
+446,9,packet_loss_percent,0.08,0,normal,normal
+447,9,packet_loss_percent,0.1,0,normal,normal
+448,9,packet_loss_percent,0.07,0,normal,normal
+449,9,packet_loss_percent,0.38,0,normal,normal
+450,9,packet_loss_percent,0.05,0,normal,normal
+451,10,cpu_percent,13.07,0,normal,normal
 452,10,cpu_percent,14.9,0,normal,normal
 453,10,cpu_percent,6.5,0,normal,normal
 454,10,cpu_percent,6.99,0,normal,normal
@@ -479,17 +479,17 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 478,10,bandwidth_mbps,72.58,0,normal,normal
 479,10,bandwidth_mbps,93.37,0,normal,normal
 480,10,bandwidth_mbps,15.77,0,normal,normal
-481,10,latency_ms,22.8,0,normal,normal
-482,10,latency_ms,30.83,0,normal,normal
-483,10,latency_ms,37.69,0,normal,normal
-484,10,latency_ms,36.8,0,normal,normal
-485,10,latency_ms,34.1,0,normal,normal
-486,10,latency_ms,25.06,0,normal,normal
-487,10,latency_ms,31.28,0,normal,normal
-488,10,latency_ms,26.41,0,normal,normal
-489,10,latency_ms,25.71,0,normal,normal
-490,10,latency_ms,120.0,1,threshold,Access switch 2 Latency warning (Threshold + ML)
-491,10,packet_loss_percent,0.09,0,normal,normal
+481,10,latency_ms,120.0,1,threshold,Access switch 2 Latency warning (Threshold + ML)
+482,10,latency_ms,32.3,0,normal,normal
+483,10,latency_ms,23.79,0,normal,normal
+484,10,latency_ms,32.14,0,normal,normal
+485,10,latency_ms,29.49,0,normal,normal
+486,10,latency_ms,28.2,0,normal,normal
+487,10,latency_ms,18.96,0,normal,normal
+488,10,latency_ms,25.3,0,normal,normal
+489,10,latency_ms,35.28,0,normal,normal
+490,10,latency_ms,24.26,0,normal,normal
+491,10,packet_loss_percent,0.11,0,normal,normal
 492,10,packet_loss_percent,0.21,0,normal,normal
 493,10,packet_loss_percent,0.37,0,normal,normal
 494,10,packet_loss_percent,0.36,0,normal,normal
@@ -559,16 +559,16 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 558,12,cpu_percent,8.46,0,normal,normal
 559,12,cpu_percent,10.9,0,normal,normal
 560,12,cpu_percent,5.0,0,normal,normal
-561,12,memory_percent,27.3,0,normal,normal
-562,12,memory_percent,23.58,0,normal,normal
-563,12,memory_percent,26.43,0,normal,normal
-564,12,memory_percent,26.16,0,normal,normal
-565,12,memory_percent,24.39,0,normal,normal
-566,12,memory_percent,25.76,0,normal,normal
-567,12,memory_percent,23.65,0,normal,normal
-568,12,memory_percent,29.71,0,normal,normal
-569,12,memory_percent,28.27,0,normal,normal
-570,12,memory_percent,88.5,1,threshold,Access switch 4 Memory warning (Threshold + ML)
+561,12,memory_percent,88.5,1,threshold,Access switch 4 Memory warning (Threshold + ML)
+562,12,memory_percent,27.3,0,normal,normal
+563,12,memory_percent,23.58,0,normal,normal
+564,12,memory_percent,26.43,0,normal,normal
+565,12,memory_percent,26.16,0,normal,normal
+566,12,memory_percent,24.39,0,normal,normal
+567,12,memory_percent,25.76,0,normal,normal
+568,12,memory_percent,23.65,0,normal,normal
+569,12,memory_percent,29.71,0,normal,normal
+570,12,memory_percent,28.27,0,normal,normal
 571,12,bandwidth_mbps,59.47,0,normal,normal
 572,12,bandwidth_mbps,10.0,0,normal,normal
 573,12,bandwidth_mbps,12.02,0,normal,normal
@@ -590,12 +590,12 @@ metric_id,device_id,metric_type,metric_value,is_anomaly,kind,reason
 589,12,latency_ms,36.01,0,normal,normal
 590,12,latency_ms,34.86,0,normal,normal
 591,12,packet_loss_percent,0.22,0,normal,normal
-592,12,packet_loss_percent,0.24,0,normal,normal
-593,12,packet_loss_percent,0.29,0,normal,normal
-594,12,packet_loss_percent,0.17,0,normal,normal
-595,12,packet_loss_percent,0.28,0,normal,normal
-596,12,packet_loss_percent,0.39,0,normal,normal
-597,12,packet_loss_percent,0.14,0,normal,normal
-598,12,packet_loss_percent,4.0,1,threshold,Access switch 4 Packet loss warning (Threshold + ML)
+592,12,packet_loss_percent,4.0,1,threshold,Access switch 4 Packet loss warning (Threshold + ML)
+593,12,packet_loss_percent,0.24,0,normal,normal
+594,12,packet_loss_percent,0.29,0,normal,normal
+595,12,packet_loss_percent,0.17,0,normal,normal
+596,12,packet_loss_percent,0.28,0,normal,normal
+597,12,packet_loss_percent,0.39,0,normal,normal
+598,12,packet_loss_percent,0.14,0,normal,normal
 599,12,packet_loss_percent,0.24,0,normal,normal
 600,12,packet_loss_percent,0.07,0,normal,normal

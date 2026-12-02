@@ -70,6 +70,7 @@ _ICON_PATHS = {
     "alert": '<path d="M12 3.5 2.5 20h19L12 3.5z"/><path d="M12 10v4M12 17h.01"/>',
     "incident": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    "timer": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6M12 2v3"/>',
     "database": '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/>'
                 '<path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
 }
@@ -225,7 +226,7 @@ def chip(text, state="ok", pulse=False):
 
 def console_bar(database, version, chips):
     return ('<div class="nc-bar"><div><div class="nc-brand-name">NOC Monitor</div>'
-            '<div class="nc-brand-sub">Network monitoring and incident management</div></div><div class="nc-sep"></div>'
+            '<div class="nc-brand-sub">Enterprise network monitoring and incident management</div></div><div class="nc-sep"></div>'
             f'<div class="nc-db">{icon("database", 16)}<span><b>{escape(database)}</b> · PostgreSQL {escape(version)}</span></div>'
             f'<div class="nc-chips">{"".join(chips)}</div></div>')
 

@@ -180,3 +180,17 @@ SELECT audit_id,
 FROM audit_log
 WHERE entity_type = 'INCIDENT' AND entity_id = %s
 ORDER BY audit_id ASC;
+
+-- Query 13: Alerts past their response-time target (SLA breaches)
+-- Explanation: Open alerts nobody acknowledged within the time set for their severity in alert_sla, longest-waiting first.
+-- Relational Algebra: τ_{minutes_open - sla_minutes DESC} (v_sla_breaches), where v_sla_breaches = σ_{alert_status='OPEN' ∧ created_at < now() - ack_minutes} (alert ⨝ alert_sla ⨝ monitoring_metric ⨝ network_device)
+SELECT alert_id,
+       severity,
+       device_name,
+       metric_type,
+       metric_value,
+       created_at,
+       sla_minutes,
+       minutes_open
+FROM v_sla_breaches
+ORDER BY minutes_open - sla_minutes DESC;

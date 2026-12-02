@@ -1,6 +1,6 @@
 # Network Operations Centre (NOC) Monitoring and Incident Management System
 
-A database-first prototype for a Network Operations Centre. One normalised PostgreSQL database stores network devices, their interfaces and IP addresses, links between devices and the VLANs they carry, monitoring readings, the alerts those readings raise and the incidents opened to resolve them. A Streamlit web app on top, styled as a NOC operations console with light and dark modes, makes the database easy to explore and demonstrate.
+A database-first prototype of the Network Operations Centre (NOC) that a large enterprise runs to watch its network around the clock. One normalised PostgreSQL database stores network devices, their interfaces and IP addresses, links between devices and the VLANs they carry, monitoring readings, the alerts those readings raise and the incidents opened to resolve them. A Streamlit web app on top, styled as a NOC operations console with light and dark modes, makes the database easy to explore and demonstrate.
 
 Everything is traceable through foreign keys: **device → interface → IP address** and **device → metric reading → alert → incident**.
 
@@ -9,8 +9,12 @@ Everything is traceable through foreign keys: **device → interface → IP addr
 - **Nine relations in 3NF**: `network_device`, `device_interface`, `ip_address`, `network_link`, `vlan`, `link_vlan`, `monitoring_metric`, `alert`, `incident` (`db/schema.sql`).
 - **Constraints**: primary, foreign, NOT NULL, UNIQUE (`mac_address`, `vlan_number`) and CHECK constraints. Wrong inserts are rejected, and the app explains why.
 - **Triggers**: a reading over a threshold raises an alert automatically; resolving an incident stamps its time and resolves its alerts.
+- **NOC automation in the database** (`db/extensions.sql`):
+  - A critical alert marks its device DEGRADED; resolving the device's last critical alert brings it back UP.
+  - `alert_sla` holds a response-time target per severity (critical 15 min, warning 60 min, info 4 h), and the view `v_sla_breaches` lists open alerts nobody acknowledged in time (Query 13). Acknowledging an alert clears its breach.
+- **Live telemetry**: the **Live** switch streams simulated readings from every reporting device every 5 seconds. PostgreSQL raises the alerts, a pop-up announces each one, and the Dashboard redraws itself like a NOC wall screen. DOWN and MAINTENANCE devices send nothing.
 - **Views and reports**: ten named SQL reports in `db/queries.sql`, shown in the app with their SQL and live results.
-- **Console interface**: navigation across the top (Monitor, Operations, Database, Insights), a status bar with live indicators for critical alerts, open incidents, ledger integrity and telemetry freshness, a **Light / Dark** switch, and a Dashboard with a network-health ring, MTTR and alert tiles, an incident lifecycle pipeline and a live alert feed.
+- **Console interface**: navigation across the top (Monitor, Operations, Database, Insights), a status bar with live indicators for critical alerts, open incidents, SLA breaches, ledger integrity and telemetry, the **Live** and **Light / Dark** switches, and a Dashboard with a network-health ring, alert, incident, MTTR and SLA tiles, an incident lifecycle pipeline and a live alert feed.
 - **Screens**:
   - Dashboard, Devices, Interfaces and IPs, Links and VLANs (with a topology graph), Metrics, Alerts, Incidents.
   - Reports and a Design and Constraints screen (ER relationships, mapping, normalisation and rolled-back invalid operations).
@@ -105,7 +109,8 @@ Then follow the Python steps for your system (macOS step 4 or Windows step 3), t
 ## Everyday use
 
 - **Load or reset the sample data:** `python db/seed.py`. It creates the schema if it is missing, replaces all demo data, and prints the row counts.
-- **Re-seed before a demo.** Sample readings cover the 48 hours before seeding, so the Dashboard and Metrics charts empty out after about two days.
+- **Re-seed before a demo.** Sample readings cover the 48 hours before seeding, so the Dashboard and Metrics charts empty out after about two days. Re-seeding also resets everything Live mode added. After pulling a new version, run it once so new database objects are created.
+- **Live demo:** turn on **Live** in the status bar, stay on the Dashboard, and wait for the alert pop-ups (about two a minute). Group an alert into an incident on Alerts, resolve it on Incidents, and watch its device go back UP. Turn Live off when you are done.
 - **Restart after code changes.** If the code changes while the app is running, stop it with Ctrl+C and start it again; a running app keeps serving the old code.
 - **Stop PostgreSQL:**
   - macOS: `brew services stop postgresql@15`
@@ -165,6 +170,7 @@ db/queries.sql          named report queries
 db/ground_truth.csv     anomaly labels written by the seed
 modules/data_access.py  all application SQL
 modules/theme.py        console look: light/dark modes, styles, icons, status lights, dashboard components
+modules/simulator.py    live telemetry: generates readings; PostgreSQL raises the alerts
 modules/*.py            one module per screen, plus helpers
 tests/                  pytest suite
 docker-compose.yml      PostgreSQL 16 in Docker

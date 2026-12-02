@@ -153,24 +153,26 @@ def seed_database(dsn: str | None = None) -> dict:
             # Access switches: low CPU (12%), low RAM (30%), low bandwidth (50), low latency (15ms)
             injected_anomalies_set = {
                 # (device_id, metric_type, sample_idx, injected_value, is_threshold_violation, reason)
-                # Obvious spikes (above threshold) -> Triggers alert
+                # Obvious spikes (above threshold) -> the trigger raises an alert. They are spread over the 48 hours like a
+                # real NOC backlog: the incidents that were resolved happened a day or more ago, the open ones overnight,
+                # and the unassigned alerts are the most recent (sample 0 is 0.1-1.5 hours ago, each step about 4.5 hours).
                 (1, "cpu_percent", 9, 94.5, True, "Core 1 CPU spike (Threshold + ML)"),
-                (2, "cpu_percent", 8, 83.2, True, "Core 2 CPU warning (Threshold + ML)"),
-                (3, "cpu_percent", 9, 91.0, True, "Firewall 1 CPU critical (Threshold + ML)"),
-                (5, "cpu_percent", 7, 85.0, True, "Dist switch 1 CPU warning (Threshold + ML)"),
-                (7, "cpu_percent", 9, 92.0, True, "Dist switch 3 CPU critical (Threshold + ML)"),
-                (8, "cpu_percent", 9, 88.0, True, "Dist switch 4 CPU warning (Threshold + ML)"),
                 (1, "memory_percent", 8, 96.5, True, "Core 1 Memory critical (Threshold + ML)"),
-                (4, "memory_percent", 9, 89.0, True, "Firewall 2 Memory warning (Threshold + ML)"),
-                (5, "memory_percent", 9, 97.2, True, "Dist switch 1 Memory critical (Threshold + ML)"),
-                (12, "memory_percent", 9, 88.5, True, "Access switch 4 Memory warning (Threshold + ML)"),
-                (2, "latency_ms", 9, 280.0, True, "Core 2 Latency critical (Threshold + ML)"),
-                (6, "latency_ms", 8, 145.0, True, "Dist switch 2 Latency warning (Threshold + ML)"),
-                (10, "latency_ms", 9, 120.0, True, "Access switch 2 Latency warning (Threshold + ML)"),
-                (3, "packet_loss_percent", 9, 6.2, True, "Firewall 1 Packet loss critical (Threshold + ML)"),
-                (7, "packet_loss_percent", 8, 3.5, True, "Dist switch 3 Packet loss warning (Threshold + ML)"),
-                (9, "packet_loss_percent", 9, 7.8, True, "Access switch 1 Packet loss critical (Threshold + ML)"),
-                (12, "packet_loss_percent", 7, 4.0, True, "Access switch 4 Packet loss warning (Threshold + ML)"),
+                (2, "cpu_percent", 8, 83.2, True, "Core 2 CPU warning (Threshold + ML)"),
+                (2, "latency_ms", 6, 280.0, True, "Core 2 Latency critical (Threshold + ML)"),
+                (3, "cpu_percent", 6, 91.0, True, "Firewall 1 CPU critical (Threshold + ML)"),
+                (3, "packet_loss_percent", 6, 6.2, True, "Firewall 1 Packet loss critical (Threshold + ML)"),
+                (4, "memory_percent", 3, 89.0, True, "Firewall 2 Memory warning (Threshold + ML)"),
+                (5, "memory_percent", 3, 97.2, True, "Dist switch 1 Memory critical (Threshold + ML)"),
+                (5, "cpu_percent", 4, 85.0, True, "Dist switch 1 CPU warning (Threshold + ML)"),
+                (7, "cpu_percent", 2, 92.0, True, "Dist switch 3 CPU critical (Threshold + ML)"),
+                (7, "packet_loss_percent", 2, 3.5, True, "Dist switch 3 Packet loss warning (Threshold + ML)"),
+                (6, "latency_ms", 2, 145.0, True, "Dist switch 2 Latency warning (Threshold + ML)"),
+                (8, "cpu_percent", 0, 88.0, True, "Dist switch 4 CPU warning (Threshold + ML)"),
+                (9, "packet_loss_percent", 1, 7.8, True, "Access switch 1 Packet loss critical (Threshold + ML)"),
+                (10, "latency_ms", 0, 120.0, True, "Access switch 2 Latency warning (Threshold + ML)"),
+                (12, "memory_percent", 0, 88.5, True, "Access switch 4 Memory warning (Threshold + ML)"),
+                (12, "packet_loss_percent", 1, 4.0, True, "Access switch 4 Packet loss warning (Threshold + ML)"),
 
                 # Subtle anomalies (under threshold, but unusual for that device baseline) -> ML catches, static rules miss
                 (9, "cpu_percent", 5, 68.0, False, "Access 1 CPU 68% (normal ~12%, subtle anomaly)"),
