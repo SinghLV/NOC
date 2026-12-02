@@ -199,6 +199,20 @@ CSS = """
 .nc-feed-what span { color: var(--muted); }
 .nc-feed-state { font-family: var(--mono); font-size: .7rem; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); }
 
+/* Purpose: the four questions the NOC database answers, and the device-to-incident trace */
+.nc-q-num { font-family: var(--mono); font-size: .74rem; letter-spacing: .1em; color: var(--accent); }
+.nc-q-text { font-weight: 600; color: var(--strong); margin-top: 6px; line-height: 1.35; min-height: 2.7em; }
+.nc-q-value { font-family: var(--mono); font-size: 1.85rem; font-weight: 600; color: var(--strong); margin-top: 10px; line-height: 1.1; }
+.nc-q-value small { font-size: .9rem; font-weight: 400; color: var(--muted); margin-left: 6px; }
+.nc-q-detail { color: var(--muted); font-size: .86rem; margin-top: 6px; line-height: 1.45; min-height: 2.6em; }
+.nc-chain { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nc-chain-step { display: flex; flex-direction: column; padding: 10px 16px; border: 1px solid var(--line2); border-radius: 10px;
+  background: var(--panel2); min-width: 128px; }
+.nc-chain-step b { font-family: var(--mono); font-size: 1.3rem; color: var(--strong); }
+.nc-chain-step span { font-size: .8rem; color: var(--muted); }
+.nc-chain-arrow { color: var(--dim); font-size: 1.2rem; }
+.nc-chain-note { color: var(--muted); font-size: .86rem; margin-left: auto; max-width: 360px; line-height: 1.45; }
+
 /* Streamlit containers as panels */
 [data-testid="stMain"] [data-testid="stVerticalBlockBorderWrapper"],
 [data-testid="stMain"] [data-testid="stForm"],
@@ -307,3 +321,18 @@ def style_figure(fig, height=300):
     fig.update_xaxes(title=None, gridcolor=grid, zeroline=False)
     fig.update_yaxes(title=None, gridcolor=grid, zeroline=False)
     return fig
+
+
+def question(number, text, value, suffix, detail):
+    """One of the four questions the NOC database answers, with its live answer."""
+    suffix_html = f"<small>{escape(suffix)}</small>" if suffix else ""
+    return (f'<div class="nc-q-num">QUESTION {number}</div><div class="nc-q-text">{escape(text)}</div>'
+            f'<div class="nc-q-value">{escape(str(value))}{suffix_html}</div><div class="nc-q-detail">{escape(detail)}</div>')
+
+
+def trace_chain(steps, note):
+    """The device -> metric -> alert -> incident chain as labelled counts joined by arrows."""
+    chain = '<span class="nc-chain-arrow">→</span>'.join(
+        f'<div class="nc-chain-step"><b>{escape(str(count))}</b><span>{escape(label)}</span></div>' for label, count in steps)
+    return (f'<div class="nc-panel"><div class="nc-label">Traceability · device → metric → alert → incident</div>'
+            f'<div class="nc-chain" style="margin-top:14px">{chain}<div class="nc-chain-note">{escape(note)}</div></div></div>')
