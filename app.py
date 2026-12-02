@@ -65,6 +65,10 @@ pages = {section: [st.Page(s.render, title=s.title, icon=s.icon, url_path=s.url,
 page_by_url = {s.url: page for section, screens in SECTIONS.items() for s, page in zip(screens, pages[section])}
 current = st.navigation(pages, position="top")
 section, screen = next((sec, s) for sec, screens in SECTIONS.items() for s in screens if s.title == current.title)
+# Light/dark mode: when the switch below changes, update Streamlit's theme and rerun so tables and charts
+# follow. This runs after st.navigation so the rerun stays on the current page.
+if theme.apply_mode():
+    st.rerun()
 
 
 def load_status():
@@ -87,8 +91,8 @@ def age(hours):
 status, problem = load_status()
 st.html(theme.css())
 
-# ---------- Console bar: brand, database, live status lights and a refresh button ----------
-bar, refresh = st.columns([24, 1], vertical_alignment="center")
+# ---------- Status bar: name, database, live status lights, light/dark switch and a refresh button ----------
+bar, mode, refresh = st.columns([16, 4, 1], vertical_alignment="center")
 if status is not None:
     critical = int(status.open_critical)
     fresh = status.hours_since_reading == status.hours_since_reading and status.hours_since_reading <= 6
@@ -103,6 +107,9 @@ if status is not None:
     bar.html(theme.console_bar(status.database, status.server_version, chips))
 else:
     bar.html(theme.console_bar("offline", "-", [theme.chip("database unreachable", "bad", pulse=True)]))
+mode.segmented_control("Theme", theme.MODES, key=theme.MODE_KEY, default=theme.current_mode(),
+                       format_func=lambda m: f":material/{'light_mode' if m == 'Light' else 'dark_mode'}: {m}",
+                       label_visibility="collapsed", on_change=theme.keep_mode)
 refresh.button(":material/refresh:", key="refresh", help="Reload the data from PostgreSQL")
 
 # ---------- Page header with optional actions ----------

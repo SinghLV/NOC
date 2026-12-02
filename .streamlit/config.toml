@@ -1,4 +1,5 @@
-# App theme: a dark NOC operations console with cyan and violet accents.
+# App theme. These are the dark-mode defaults; the Light/Dark switch in the app's status bar
+# changes the colours at runtime (see modules/theme.py).
 [theme]
 base = "dark"
 primaryColor = "#22d3ee"
@@ -10,11 +11,10 @@ showWidgetBorder = true
 baseRadius = "10px"
 buttonRadius = "10px"
 dataframeHeaderBackgroundColor = "#131c30"
-dataframeBorderColor = "#1e2a44"
+codeBackgroundColor = "#0d1526"
 font = "Space Grotesk:https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap"
 codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
-codeBackgroundColor = "#0d1526"
-chartCategoricalColors = ["#22d3ee", "#a78bfa", "#fbbf24", "#f87171", "#34d399", "#60a5fa", "#f472b6", "#94a3b8"]
+chartCategoricalColors = ["#06b6d4", "#8b5cf6", "#f59e0b", "#ef4444", "#10b981", "#3b82f6", "#ec4899", "#64748b"]
 
 [client]
 toolbarMode = "minimal"
