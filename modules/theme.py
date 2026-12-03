@@ -191,7 +191,9 @@ CSS = """
 .nc-feed-what span { color: var(--muted); }
 .nc-feed-state { font-family: var(--mono); font-size: .7rem; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); }
 
-/* The device-to-incident trace */
+/* The four questions and the device-to-incident trace */
+.nc-q-num { font-family: var(--mono); font-size: .74rem; letter-spacing: .1em; color: var(--accent); }
+.nc-q-text { font-weight: 600; color: var(--strong); margin-top: 6px; line-height: 1.35; min-height: 2.7em; }
 .nc-chain { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .nc-chain-step { display: flex; flex-direction: column; padding: 10px 16px; border: 1px solid var(--line2); border-radius: 10px;
   background: var(--panel2); min-width: 128px; }
@@ -302,6 +304,11 @@ def style_figure(fig, height=300):
     fig.update_xaxes(title=None, gridcolor=grid, zeroline=False)
     fig.update_yaxes(title=None, gridcolor=grid, zeroline=False)
     return fig
+
+
+def question(number, text):
+    """One of the four questions the NOC database answers."""
+    return f'<div class="nc-q-num">QUESTION {number}</div><div class="nc-q-text">{escape(text)}</div>'
 
 
 def trace_chain(steps, note):

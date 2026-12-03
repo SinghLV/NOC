@@ -69,6 +69,7 @@ pages = {section: [st.Page(s.render, title=s.title, icon=s.icon, url_path=s.url,
                    for s in screens] for section, screens in SECTIONS.items()}
 page_by_url = {s.url: page for section, screens in SECTIONS.items() for s, page in zip(screens, pages[section])}
 current = st.navigation(pages, position="top")
+st.session_state["page_by_url"] = page_by_url  # lets the Dashboard link to other screens
 section, screen = next((sec, s) for sec, screens in SECTIONS.items() for s in screens if s.title == current.title)
 # Light/dark mode: when the switch below changes, update Streamlit's theme and rerun so tables and charts
 # follow. This runs after st.navigation so the rerun stays on the current page.

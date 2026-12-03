@@ -127,6 +127,26 @@ def render():
     st.fragment(_panels, run_every=simulator.TICK_SECONDS if live else None)()
 
 
+QUESTIONS = [
+    ("What devices are present?", [("devices", "Devices"), ("interfaces", "Interfaces & IPs")]),
+    ("How are they connected?", [("links", "Links & VLANs")]),
+    ("How are they performing?", [("metrics", "Metrics")]),
+    ("When a problem occurs, what alert was raised and who is handling it?", [("alerts", "Alerts"), ("incidents", "Incidents")]),
+]
+
+
+def _questions():
+    """The four questions the NOC database answers, each with a link to the screen that answers it."""
+    pages = st.session_state.get("page_by_url", {})
+    for number, (col, (text, links)) in enumerate(zip(st.columns(len(QUESTIONS)), QUESTIONS), 1):
+        with col.container(border=True):
+            st.html(theme.question(number, text))
+            with st.container(horizontal=True):
+                for url, label in links:
+                    if url in pages:
+                        st.page_link(pages[url], label=label, icon=":material/arrow_forward:")
+
+
 def _trace(s):
     """The device -> reading -> alert -> incident chain with live counts."""
     st.html(theme.trace_chain(
@@ -138,6 +158,7 @@ def _trace(s):
 
 def _panels():
     s = q(db.APP_SQL["dashboard_summary"]).iloc[0]
+    _questions()
     _trace(s)
     st.html(_status_line(s))
     st.html(_hero(s))
