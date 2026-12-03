@@ -39,7 +39,6 @@ The design is relational first: one normalised PostgreSQL database of nine relat
 **Console**
 - **Dashboard:**
   - The four questions above, each with a link to the screen that answers it.
-  - The device → metric → alert → incident trace with live counts.
   - A status line, a network-health ring, and tiles for open alerts, open incidents, MTTR (mean time to resolve) and SLA breaches.
   - The incident lifecycle (open → in progress → resolved → closed), alert activity, a live alert feed, CPU per device against its thresholds, the noisiest devices and open incidents.
 - **Status bar on every screen:** the app's name, the **Live** and **Light / Dark** switches and a refresh button.
@@ -259,7 +258,7 @@ Then follow the Python steps for your system (macOS step 4 or Windows step 3), t
 
 ### Demo walkthrough
 
-1. **Dashboard:** read the one-line purpose and the four questions, then point to the device → metric → alert → incident trace.
+1. **Dashboard:** read the one-line purpose and the four questions.
 2. **Monitor → Devices:** open `core-rtr-01` to see device → interface → IP and its links as source and as target.
 3. **Turn on Live** on the Dashboard and wait for an alert pop-up raised by the trigger. Watch the counts, health ring and alert feed change.
 4. **Operations → Alerts:** see the SLA breaches, acknowledge one to clear it, then select alerts and create an incident.

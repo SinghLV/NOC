@@ -191,16 +191,9 @@ CSS = """
 .nc-feed-what span { color: var(--muted); }
 .nc-feed-state { font-family: var(--mono); font-size: .7rem; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); }
 
-/* The four questions and the device-to-incident trace */
+/* The four questions */
 .nc-q-num { font-family: var(--mono); font-size: .74rem; letter-spacing: .1em; color: var(--accent); }
 .nc-q-text { font-weight: 600; color: var(--strong); margin-top: 6px; line-height: 1.35; min-height: 2.7em; }
-.nc-chain { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.nc-chain-step { display: flex; flex-direction: column; padding: 10px 16px; border: 1px solid var(--line2); border-radius: 10px;
-  background: var(--panel2); min-width: 128px; }
-.nc-chain-step b { font-family: var(--mono); font-size: 1.3rem; color: var(--strong); }
-.nc-chain-step span { font-size: .8rem; color: var(--muted); }
-.nc-chain-arrow { color: var(--dim); font-size: 1.2rem; }
-.nc-chain-note { color: var(--muted); font-size: .86rem; margin-left: auto; max-width: 360px; line-height: 1.45; }
 
 /* Streamlit containers as panels */
 [data-testid="stMain"] [data-testid="stVerticalBlockBorderWrapper"],
@@ -309,11 +302,3 @@ def style_figure(fig, height=300):
 def question(number, text):
     """One of the four questions the NOC database answers."""
     return f'<div class="nc-q-num">QUESTION {number}</div><div class="nc-q-text">{escape(text)}</div>'
-
-
-def trace_chain(steps, note):
-    """The device -> metric -> alert -> incident chain as labelled counts joined by arrows."""
-    chain = '<span class="nc-chain-arrow">→</span>'.join(
-        f'<div class="nc-chain-step"><b>{escape(str(count))}</b><span>{escape(label)}</span></div>' for label, count in steps)
-    return (f'<div class="nc-panel"><div class="nc-label">Traceability · device → metric → alert → incident</div>'
-            f'<div class="nc-chain" style="margin-top:14px">{chain}<div class="nc-chain-note">{escape(note)}</div></div></div>')

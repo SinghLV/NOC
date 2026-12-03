@@ -102,10 +102,9 @@ def report_queries():
 APP_SQL = {
     "devices_list": "SELECT device_id,device_name,device_type,management_ip,status FROM network_device ORDER BY device_name",  # Populate device search and selector controls.
     "shell_status": "SELECT current_database() AS database",  # Checks the connection and names the database in the page path.
-    # Dashboard in one row: devices, readings, alerts, incidents, resolution time and SLA.
+    # Dashboard in one row: devices, alerts, incidents, resolution time and SLA.
     "dashboard_summary": """SELECT
        (SELECT COUNT(*) FROM network_device) AS devices,
-       (SELECT COUNT(*) FROM monitoring_metric) AS readings,
        (SELECT COUNT(*) FROM network_device WHERE status = 'UP') AS devices_up,
        (SELECT COUNT(*) FROM network_device WHERE status = 'DEGRADED') AS devices_degraded,
        (SELECT COUNT(*) FROM network_device WHERE status = 'MAINTENANCE') AS devices_maintenance,

@@ -147,19 +147,9 @@ def _questions():
                         st.page_link(pages[url], label=label, icon=":material/arrow_forward:")
 
 
-def _trace(s):
-    """The device -> reading -> alert -> incident chain with live counts."""
-    st.html(theme.trace_chain(
-        [("devices", int(s.devices)), ("metric readings", int(s.readings)), ("alerts", int(s.alerts)),
-         ("incidents", int(s.incidents))],
-        "Every incident can be followed back to the alerts, readings and devices behind it through foreign keys "
-        "(Query 10 in db/queries.sql)."))
-
-
 def _panels():
     s = q(db.APP_SQL["dashboard_summary"]).iloc[0]
     _questions()
-    _trace(s)
     st.html(_status_line(s))
     st.html(_hero(s))
     st.html(_pipeline(s))
