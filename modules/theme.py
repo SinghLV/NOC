@@ -71,8 +71,6 @@ _ICON_PATHS = {
     "incident": '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/>',
     "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     "timer": '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6M12 2v3"/>',
-    "database": '<ellipse cx="12" cy="5.5" rx="7.5" ry="2.5"/><path d="M4.5 5.5v13c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5v-13"/>'
-                '<path d="M4.5 12c0 1.4 3.4 2.5 7.5 2.5s7.5-1.1 7.5-2.5"/>',
 }
 
 
@@ -122,12 +120,6 @@ CSS = """
   border-radius: 14px; background: var(--panel); box-shadow: var(--shadow); }
 .nc-brand-name { font-weight: 700; font-size: 1.12rem; color: var(--strong); }
 .nc-brand-sub { font-size: .8rem; color: var(--dim); margin-top: 1px; }
-.nc-sep { width: 1px; align-self: stretch; background: var(--line); }
-.nc-db { display: flex; align-items: center; gap: 9px; color: var(--muted); font-family: var(--mono); font-size: .8rem; }
-.nc-db b { color: var(--text); font-weight: 600; }
-.nc-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.nc-chip { display: inline-flex; align-items: center; gap: 9px; border: 1px solid var(--line2); background: var(--panel2);
-  border-radius: 9px; padding: 6px 11px; font-family: var(--mono); font-size: .76rem; color: var(--text); white-space: nowrap; }
 
 /* Page header */
 .nc-head { padding: 24px 2px 10px; }
@@ -199,12 +191,7 @@ CSS = """
 .nc-feed-what span { color: var(--muted); }
 .nc-feed-state { font-family: var(--mono); font-size: .7rem; padding: 3px 7px; border-radius: 6px; border: 1px solid var(--line2); color: var(--muted); }
 
-/* Purpose: the four questions the NOC database answers, and the device-to-incident trace */
-.nc-q-num { font-family: var(--mono); font-size: .74rem; letter-spacing: .1em; color: var(--accent); }
-.nc-q-text { font-weight: 600; color: var(--strong); margin-top: 6px; line-height: 1.35; min-height: 2.7em; }
-.nc-q-value { font-family: var(--mono); font-size: 1.85rem; font-weight: 600; color: var(--strong); margin-top: 10px; line-height: 1.1; }
-.nc-q-value small { font-size: .9rem; font-weight: 400; color: var(--muted); margin-left: 6px; }
-.nc-q-detail { color: var(--muted); font-size: .86rem; margin-top: 6px; line-height: 1.45; min-height: 2.6em; }
+/* The device-to-incident trace */
 .nc-chain { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .nc-chain-step { display: flex; flex-direction: column; padding: 10px 16px; border: 1px solid var(--line2); border-radius: 10px;
   background: var(--panel2); min-width: 128px; }
@@ -234,15 +221,9 @@ def led(state="ok", pulse=False):
     return f'<span class="nc-led{" pulse" if pulse else ""}" style="--c:{STATE_COLORS[state]}"></span>'
 
 
-def chip(text, state="ok", pulse=False):
-    return f'<span class="nc-chip">{led(state, pulse)}{escape(text)}</span>'
-
-
-def console_bar(database, version, chips):
+def console_bar():
     return ('<div class="nc-bar"><div><div class="nc-brand-name">NOC Monitor</div>'
-            '<div class="nc-brand-sub">Enterprise network monitoring and incident management</div></div><div class="nc-sep"></div>'
-            f'<div class="nc-db">{icon("database", 16)}<span><b>{escape(database)}</b> · PostgreSQL {escape(version)}</span></div>'
-            f'<div class="nc-chips">{"".join(chips)}</div></div>')
+            '<div class="nc-brand-sub">Enterprise network monitoring and incident management</div></div></div>')
 
 
 def page_header(path, title, subtitle):
@@ -321,13 +302,6 @@ def style_figure(fig, height=300):
     fig.update_xaxes(title=None, gridcolor=grid, zeroline=False)
     fig.update_yaxes(title=None, gridcolor=grid, zeroline=False)
     return fig
-
-
-def question(number, text, value, suffix, detail):
-    """One of the four questions the NOC database answers, with its live answer."""
-    suffix_html = f"<small>{escape(suffix)}</small>" if suffix else ""
-    return (f'<div class="nc-q-num">QUESTION {number}</div><div class="nc-q-text">{escape(text)}</div>'
-            f'<div class="nc-q-value">{escape(str(value))}{suffix_html}</div><div class="nc-q-detail">{escape(detail)}</div>')
 
 
 def trace_chain(steps, note):

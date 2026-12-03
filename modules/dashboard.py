@@ -127,34 +127,8 @@ def render():
     st.fragment(_panels, run_every=simulator.TICK_SECONDS if live else None)()
 
 
-def _purpose(s):
-    """The four questions the NOC database exists to answer, each answered live and linked to its screen."""
-    types = q(db.APP_SQL["dashboard_device_types"])
-    mix = " · ".join(f"{int(r.n)} {r.device_type.lower()}{'s' if r.n > 1 else ''}" for r in types.itertuples())
-    hours = s.hours_since_reading
-    newest = "no readings yet" if hours != hours or hours is None else (
-        f"newest {max(1, round(hours * 60))} min ago" if hours < 1 else f"newest {hours:.0f} h ago")
-    open_alerts = int(s.open_critical + s.open_warning + s.open_info)
-    cards = [
-        ("What devices are present?", int(s.devices), "devices",
-         f"{mix} · {int(s.interfaces)} interfaces · {int(s.ips)} IP addresses", [("devices", "Devices")]),
-        ("How are they connected?", int(s.links), "links",
-         f"{int(s.vlans)} VLANs on {int(s.link_vlans)} link-VLAN pairs · {int(s.links_not_up)} links not UP",
-         [("links", "Links & VLANs")]),
-        ("How are they performing?", int(s.readings_24h), "readings in 24 h",
-         f"{newest} · {int(s.devices_degraded)} degraded · {int(s.devices_down)} down", [("metrics", "Metrics")]),
-        ("When a problem occurs, what alert was raised and who is handling it?", open_alerts, "open alerts",
-         f"{int(s.open_incidents)} incidents being worked · {int(s.alerts - s.grouped_alerts)} alerts not yet in an incident",
-         [("alerts", "Alerts"), ("incidents", "Incidents")]),
-    ]
-    pages = st.session_state.get("page_by_url", {})
-    for number, (col, (text, value, suffix, detail, links)) in enumerate(zip(st.columns(4), cards), 1):
-        with col.container(border=True):
-            st.html(theme.question(number, text, value, suffix, detail))
-            with st.container(horizontal=True):
-                for url, label in links:
-                    if url in pages:
-                        st.page_link(pages[url], label=label, icon=":material/arrow_forward:")
+def _trace(s):
+    """The device -> reading -> alert -> incident chain with live counts."""
     st.html(theme.trace_chain(
         [("devices", int(s.devices)), ("metric readings", int(s.readings)), ("alerts", int(s.alerts)),
          ("incidents", int(s.incidents))],
@@ -164,7 +138,7 @@ def _purpose(s):
 
 def _panels():
     s = q(db.APP_SQL["dashboard_summary"]).iloc[0]
-    _purpose(s)
+    _trace(s)
     st.html(_status_line(s))
     st.html(_hero(s))
     st.html(_pipeline(s))

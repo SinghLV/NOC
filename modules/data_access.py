@@ -101,27 +101,11 @@ def report_queries():
 # Screen SQL statements are centralized here. Comments describe each statement's purpose.
 APP_SQL = {
     "devices_list": "SELECT device_id,device_name,device_type,management_ip,status FROM network_device ORDER BY device_name",  # Populate device search and selector controls.
-    # Sidebar and top bar status: which database, how fresh the readings are, open work and ledger integrity.
-    "shell_status": """SELECT current_database() AS database,
-       split_part(current_setting('server_version'), ' ', 1) AS server_version,
-       EXTRACT(EPOCH FROM now() - (SELECT MAX(recorded_at) FROM monitoring_metric)) / 3600 AS hours_since_reading,
-       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN') AS open_alerts,
-       (SELECT COUNT(*) FROM alert WHERE alert_status = 'OPEN' AND severity = 'CRITICAL') AS open_critical,
-       (SELECT COUNT(*) FROM v_open_incidents) AS open_incidents,
-       (SELECT COUNT(*) FROM v_sla_breaches) AS sla_breaches,
-       v.is_valid AS ledger_valid, v.rows_checked AS ledger_blocks
-FROM fn_verify_audit_chain() AS v""",
-    # Dashboard in one row: inventory, connectivity, telemetry, device status, alerts, incidents, resolution time and SLA.
+    "shell_status": "SELECT current_database() AS database",  # Checks the connection and names the database in the page path.
+    # Dashboard in one row: devices, readings, alerts, incidents, resolution time and SLA.
     "dashboard_summary": """SELECT
        (SELECT COUNT(*) FROM network_device) AS devices,
-       (SELECT COUNT(*) FROM device_interface) AS interfaces,
-       (SELECT COUNT(*) FROM ip_address) AS ips,
-       (SELECT COUNT(*) FROM network_link) AS links,
-       (SELECT COUNT(*) FROM network_link WHERE link_status <> 'UP') AS links_not_up,
-       (SELECT COUNT(*) FROM vlan) AS vlans,
-       (SELECT COUNT(*) FROM link_vlan) AS link_vlans,
        (SELECT COUNT(*) FROM monitoring_metric) AS readings,
-       (SELECT COUNT(*) FROM monitoring_metric WHERE recorded_at >= now() - INTERVAL '24 hours') AS readings_24h,
        (SELECT COUNT(*) FROM network_device WHERE status = 'UP') AS devices_up,
        (SELECT COUNT(*) FROM network_device WHERE status = 'DEGRADED') AS devices_degraded,
        (SELECT COUNT(*) FROM network_device WHERE status = 'MAINTENANCE') AS devices_maintenance,
@@ -139,7 +123,6 @@ FROM fn_verify_audit_chain() AS v""",
        (SELECT COUNT(*) FROM v_sla_breaches) AS sla_breaches,
        (SELECT COUNT(*) FILTER (WHERE severity = 'CRITICAL') FROM v_sla_breaches) AS critical_breaches,
        EXTRACT(EPOCH FROM now() - (SELECT MAX(recorded_at) FROM monitoring_metric)) / 3600 AS hours_since_reading""",
-    "dashboard_device_types": "SELECT device_type, COUNT(*) AS n FROM network_device GROUP BY device_type ORDER BY n DESC, device_type",  # Device mix for the 'what devices are present' card.
     "dashboard_incident_status_counts": "SELECT incident_status, COUNT(*) AS n FROM incident GROUP BY incident_status",  # Incidents per lifecycle state for the status chips.
     "dashboard_oldest_critical": "SELECT a.created_at, d.device_name, m.metric_type, m.metric_value FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) WHERE a.alert_status = 'OPEN' AND a.severity = 'CRITICAL' ORDER BY a.created_at LIMIT 1",  # The longest-waiting open critical alert, for the dashboard banner.
     # Live simulator: each reporting device's typical (median) value per metric; DOWN and MAINTENANCE devices send nothing.

@@ -69,7 +69,6 @@ pages = {section: [st.Page(s.render, title=s.title, icon=s.icon, url_path=s.url,
                    for s in screens] for section, screens in SECTIONS.items()}
 page_by_url = {s.url: page for section, screens in SECTIONS.items() for s, page in zip(screens, pages[section])}
 current = st.navigation(pages, position="top")
-st.session_state["page_by_url"] = page_by_url  # lets screens link to other screens
 section, screen = next((sec, s) for sec, screens in SECTIONS.items() for s in screens if s.title == current.title)
 # Light/dark mode: when the switch below changes, update Streamlit's theme and rerun so tables and charts
 # follow. This runs after st.navigation so the rerun stays on the current page.
@@ -78,62 +77,32 @@ if theme.apply_mode():
 
 
 def load_status():
-    """Status shown in the console bar, or the reason the database cannot be reached."""
+    """The connected database, or the reason it cannot be reached."""
     try:
         return db.query(db.APP_SQL["shell_status"]).iloc[0], None
     except (psycopg2.Error, RuntimeError) as exc:
         return None, str(exc).strip().splitlines()[0]
 
 
-def age(hours):
-    """'25 min ago', '3 h ago' or '2 d ago'."""
-    if hours is None or hours != hours:  # NULL arrives as None or NaN
-        return "no readings"
-    if hours < 1:
-        return f"{max(1, round(hours * 60))} min ago"
-    return f"{hours:.0f} h ago" if hours < 48 else f"{hours / 24:.0f} d ago"
-
-
 status, problem = load_status()
 st.html(theme.css())
 
-# ---------- Status bar: name, database, live status lights, live/theme switches and a refresh button ----------
+# ---------- Status bar: the app's name, the Live and Light/Dark switches and a refresh button ----------
 LIVE_KEY = "live"
 
 
-def status_chips(s):
-    critical, breaches = int(s.open_critical), int(s.sla_breaches)
-    fresh = s.hours_since_reading == s.hours_since_reading and s.hours_since_reading <= 6
-    chips = [
-        theme.chip(f"{critical} critical", "bad" if critical else "ok", pulse=bool(critical)),
-        theme.chip(f"{int(s.open_alerts)} open alerts", "warn" if s.open_alerts else "ok"),
-        theme.chip(f"{int(s.open_incidents)} open incidents", "warn" if s.open_incidents else "ok"),
-        theme.chip(f"{breaches} SLA breaches", "bad" if breaches else "ok"),
-        theme.chip("LIVE · streaming" if st.session_state.get(LIVE_KEY) else f"telemetry {age(s.hours_since_reading)}",
-                   "ok" if fresh else "warn", pulse=bool(st.session_state.get(LIVE_KEY))),
-    ]
-    if "Insights" in VISIBLE_SECTIONS:  # the audit ledger is an Insights feature
-        chips.insert(4, theme.chip(f"ledger {'valid' if s.ledger_valid else 'BROKEN'}", "ok" if s.ledger_valid else "bad"))
-    return chips
-
-
-def status_bar():
-    """Runs the live simulator when it is on, then redraws the status bar from fresh database counts."""
+def live_tick():
+    """While Live is on, inserts the next simulated readings and pops up each alert the database raised."""
     if st.session_state.get(LIVE_KEY):
         for severity, device, metric, value in simulator.tick():
             st.toast(f"**{severity}** alert on {device}: {metric} = {value}",
                      icon=":material/error:" if severity == "CRITICAL" else ":material/warning:")
-    fresh_status, _ = load_status()
-    if fresh_status is not None:
-        st.html(theme.console_bar(fresh_status.database, fresh_status.server_version, status_chips(fresh_status)))
-    else:
-        st.html(theme.console_bar("offline", "-", [theme.chip("database unreachable", "bad", pulse=True)]))
 
 
 live_every = simulator.TICK_SECONDS if st.session_state.get(LIVE_KEY) and status is not None else None
 bar, live, mode, refresh = st.columns([14, 3, 4, 1], vertical_alignment="center")
-with bar:
-    st.fragment(status_bar, run_every=live_every)()
+bar.html(theme.console_bar())
+st.fragment(live_tick, run_every=live_every)()
 live.toggle(":material/sensors: Live", key=LIVE_KEY, disabled=status is None,
             help=f"Stream simulated readings every {simulator.TICK_SECONDS} s; the database raises the alerts")
 mode.segmented_control("Theme", theme.MODES, key=theme.MODE_KEY, default=theme.current_mode(),

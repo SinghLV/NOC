@@ -32,17 +32,16 @@ The design is relational first: one normalised PostgreSQL database of nine relat
 - Ten named SQL reports answer the NOC's everyday questions, each shown with a plain-English explanation and its live result.
 
 **Behaves like a live NOC**
-- **Live telemetry:** a **Live** switch streams simulated readings every 5 seconds. PostgreSQL raises the alerts, a pop-up announces each one, and the Dashboard and status bar redraw themselves like a NOC wall screen. Devices that are DOWN or in maintenance send nothing. Real collection from devices (SNMP) is out of scope, so the readings are simulated.
+- **Live telemetry:** a **Live** switch streams simulated readings every 5 seconds. PostgreSQL raises the alerts, a pop-up announces each one, and the Dashboard redraws itself like a NOC wall screen. Devices that are DOWN or in maintenance send nothing. Real collection from devices (SNMP) is out of scope, so the readings are simulated.
 - **Device status follows its alerts:** a critical alert marks a device DEGRADED, and resolving its last critical alert brings it back UP.
 - **Response-time targets (SLA):** each severity has a time within which an alert must be acknowledged: critical 15 minutes, warning 60 minutes, info 4 hours. Alerts that miss it are listed as SLA breaches until someone acknowledges them.
 
 **Console**
 - **Dashboard:**
-  - Opens with the four questions above, each answered live and linked to its screen.
   - The device → metric → alert → incident trace with live counts.
   - A status line, a network-health ring, and tiles for open alerts, open incidents, MTTR (mean time to resolve) and SLA breaches.
   - The incident lifecycle (open → in progress → resolved → closed), alert activity, a live alert feed, CPU per device against its thresholds, the noisiest devices and open incidents.
-- **Status bar on every screen:** critical alerts, open alerts, open incidents, SLA breaches, audit-ledger integrity and telemetry age, plus the **Live** and **Light / Dark** switches and a refresh button.
+- **Status bar on every screen:** the app's name, the **Live** and **Light / Dark** switches and a refresh button.
 - **Screens**, grouped in the top menu. The Database and Insights menus are hidden for now and come back in the next phase (see [Using the app](#using-the-app)):
 
 | Menu | Screens |
@@ -253,13 +252,13 @@ Then follow the Python steps for your system (macOS step 4 or Windows step 3), t
 ## Using the app
 
 - **Navigate** with the menus across the top: Monitor and Operations. The Database and Insights menus are held back for the next phase. To show them, add `"Database"` and `"Insights"` to `VISIBLE_SECTIONS` near the top of `app.py` and restart the app. Their screens and code are already in the project.
-- **Live** (status bar) starts and stops the simulated telemetry. While it is on, about two alerts a minute arrive as pop-ups, and the Dashboard and status bar update every 5 seconds.
+- **Live** (status bar) starts and stops the simulated telemetry. While it is on, about two alerts a minute arrive as pop-ups, and the Dashboard updates every 5 seconds.
 - **Light / Dark** (status bar) switches the whole app, including tables and charts. The choice stays while the app is running.
 - **Refresh** (↻) reloads the data from PostgreSQL.
 
 ### Demo walkthrough
 
-1. **Dashboard:** read the four questions and the device → metric → alert → incident trace.
+1. **Dashboard:** read the one-line purpose in the header and point to the device → metric → alert → incident trace.
 2. **Monitor → Devices:** open `core-rtr-01` to see device → interface → IP and its links as source and as target.
 3. **Turn on Live** on the Dashboard and wait for an alert pop-up raised by the trigger. Watch the counts, health ring and alert feed change.
 4. **Operations → Alerts:** see the SLA breaches, acknowledge one to clear it, then select alerts and create an incident.
