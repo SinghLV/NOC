@@ -188,14 +188,6 @@ GROUP BY m.device_id, m.metric_type""",
     "incident_status_update": "UPDATE incident SET incident_status=%s WHERE incident_id=%s",  # Change state and invoke the resolution trigger when applicable.
     "incident_ids": "SELECT incident_id FROM incident ORDER BY incident_id",  # Provide choices to the incident trace report.
     "explain_prefix": "EXPLAIN ANALYZE ",  # Prefix the named latest-metric query with its query plan command.
-    "demo_missing_device_interface": "INSERT INTO device_interface(device_id,interface_name) VALUES (2147483000,'Gi9/9')",  # Intentionally violate the device foreign key.
-    "demo_duplicate_mac": "INSERT INTO device_interface(device_id,interface_name,mac_address) SELECT device_id,'demo',mac_address FROM device_interface WHERE mac_address IS NOT NULL LIMIT 1",  # Intentionally duplicate an existing MAC.
-    "demo_duplicate_vlan": "INSERT INTO vlan(vlan_name,vlan_number) SELECT 'duplicate',vlan_number FROM vlan LIMIT 1",  # Intentionally duplicate an existing VLAN number.
-    "demo_same_link_endpoint": "INSERT INTO network_link(source_device_id,target_device_id) SELECT device_id,device_id FROM network_device LIMIT 1",  # Intentionally use one device as both link endpoints.
-    "demo_duplicate_link_vlan": "INSERT INTO link_vlan(link_id,vlan_id) SELECT link_id,vlan_id FROM link_vlan LIMIT 1",  # Intentionally duplicate a junction-table key.
-    "demo_metric_missing_device": "INSERT INTO monitoring_metric(device_id,metric_type,metric_value) VALUES (2147483000,'cpu_percent',99)",  # Intentionally violate the device foreign key for a metric.
-    "demo_invalid_severity": "INSERT INTO alert(metric_id,severity) SELECT metric_id,'INVALID' FROM monitoring_metric LIMIT 1",  # Intentionally violate the alert severity check.
-    "demo_delete_referenced_device": "DELETE FROM network_device WHERE device_id=(SELECT device_id FROM device_interface LIMIT 1)",  # Intentionally delete a referenced parent device.
 }
 
 def alerts_for_filter(severities, statuses, device_name="All"):

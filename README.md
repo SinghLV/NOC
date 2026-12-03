@@ -29,7 +29,7 @@ The design is relational first: one normalised PostgreSQL database of nine relat
 - Records devices, interfaces, IP addresses, links, VLANs and readings, with constraints that reject bad data (duplicate MAC, a link from a device to itself, an alert without a reading, deleting a device that still has interfaces, and more).
 - A reading over a threshold raises an alert automatically, inside PostgreSQL.
 - Related alerts are grouped into an incident in one transaction. Resolving the incident stamps its time and resolves its alerts.
-- Ten named SQL reports answer the NOC's everyday questions, each shown with its SQL and live result.
+- Ten named SQL reports answer the NOC's everyday questions, each shown with a plain-English explanation and its live result.
 
 **Behaves like a live NOC**
 - **Live telemetry:** a **Live** switch streams simulated readings every 5 seconds. PostgreSQL raises the alerts, a pop-up announces each one, and the Dashboard and status bar redraw themselves like a NOC wall screen. Devices that are DOWN or in maintenance send nothing. Real collection from devices (SNMP) is out of scope, so the readings are simulated.
@@ -43,14 +43,14 @@ The design is relational first: one normalised PostgreSQL database of nine relat
   - A status line, a network-health ring, and tiles for open alerts, open incidents, MTTR (mean time to resolve) and SLA breaches.
   - The incident lifecycle (open → in progress → resolved → closed), alert activity, a live alert feed, CPU per device against its thresholds, the noisiest devices and open incidents.
 - **Status bar on every screen:** critical alerts, open alerts, open incidents, SLA breaches, audit-ledger integrity and telemetry age, plus the **Live** and **Light / Dark** switches and a refresh button.
-- **Screens**, grouped in the top menu:
+- **Screens**, grouped in the top menu. The Database and Insights menus are hidden for now and come back in the next phase (see [Using the app](#using-the-app)):
 
 | Menu | Screens |
 |---|---|
 | Monitor | Dashboard, Devices, Interfaces & IPs, Links & VLANs (with a topology graph), Metrics |
 | Operations | Alerts (filter, acknowledge, group into incidents, SLA breaches), Incidents |
-| Database | Reports (the named queries with EXPLAIN ANALYZE), Design & constraints (ER relationships, mapping, normalisation and eight rolled-back invalid operations) |
-| Insights | Analytics Studio (14 chart types), Query tools (Query Builder, read-only SQL Console, Sandbox), Report Center (PDF, Excel, CSV, HTML), AI Insights (z-score and Isolation Forest anomaly detection), Audit Ledger (hash-chained, tamper-evident), 3D Topology |
+| Database *(hidden for now)* | Reports (the named queries, with EXPLAIN ANALYZE for Query 7) |
+| Insights *(hidden for now)* | Analytics Studio (14 chart types), Query tools (Query Builder, read-only SQL Console, Sandbox), Report Center (PDF, Excel, CSV, HTML), AI Insights (z-score and Isolation Forest anomaly detection), Audit Ledger (hash-chained, tamper-evident), 3D Topology |
 
 ## Database design
 
@@ -133,7 +133,7 @@ The nine core relations and their two triggers are exactly as designed. Everythi
 
 ### Named reports
 
-`db/queries.sql` holds the queries, each with a plain-English explanation and its relational algebra. The Reports screen reads this file, so the SQL in the app is exactly the SQL in the file.
+`db/queries.sql` holds the queries, each with a plain-English explanation and its relational algebra. The Reports screen runs the queries straight from this file and shows each one's explanation and live result; the SQL itself is presented from the file.
 
 | # | Report | Technique |
 |---|---|---|
@@ -252,7 +252,7 @@ Then follow the Python steps for your system (macOS step 4 or Windows step 3), t
 
 ## Using the app
 
-- **Navigate** with the menus across the top: Monitor, Operations, Database, Insights.
+- **Navigate** with the menus across the top: Monitor and Operations. The Database and Insights menus are held back for the next phase. To show them, add `"Database"` and `"Insights"` to `VISIBLE_SECTIONS` near the top of `app.py` and restart the app. Their screens and code are already in the project.
 - **Live** (status bar) starts and stops the simulated telemetry. While it is on, about two alerts a minute arrive as pop-ups, and the Dashboard and status bar update every 5 seconds.
 - **Light / Dark** (status bar) switches the whole app, including tables and charts. The choice stays while the app is running.
 - **Refresh** (↻) reloads the data from PostgreSQL.
@@ -260,13 +260,13 @@ Then follow the Python steps for your system (macOS step 4 or Windows step 3), t
 ### Demo walkthrough
 
 1. **Dashboard:** read the four questions and the device → metric → alert → incident trace.
-2. **Database → Design & constraints:** the ER relationships, mapping and normalisation. Try "Duplicate MAC" and "Delete device with interfaces" to see PostgreSQL refuse them.
-3. **Monitor → Devices:** open `core-rtr-01` to see device → interface → IP and its links as source and as target.
-4. **Turn on Live** on the Dashboard and wait for an alert pop-up raised by the trigger. Watch the counts, health ring and alert feed change.
-5. **Operations → Alerts:** see the SLA breaches, acknowledge one to clear it, then select alerts and create an incident.
-6. **Operations → Incidents:** set the incident to RESOLVED. `resolved_at` is stamped, its alerts are resolved, and its device returns to UP.
-7. **Database → Reports:** Queries 2, 3 and 4, Query 10's full trace, and Query 7's EXPLAIN ANALYZE.
-8. **Turn Live off**, then show the Insights screens if there is time.
+2. **Monitor → Devices:** open `core-rtr-01` to see device → interface → IP and its links as source and as target.
+3. **Turn on Live** on the Dashboard and wait for an alert pop-up raised by the trigger. Watch the counts, health ring and alert feed change.
+4. **Operations → Alerts:** see the SLA breaches, acknowledge one to clear it, then select alerts and create an incident.
+5. **Operations → Incidents:** set the incident to RESOLVED. `resolved_at` is stamped, its alerts are resolved, and its device returns to UP.
+6. **Turn Live off** when you are done.
+
+In the next phase, with the Database and Insights menus shown: Database → Reports for Queries 2, 3 and 4, Query 10's full trace and Query 7's EXPLAIN ANALYZE, then the Insights screens.
 
 ### Everyday use
 

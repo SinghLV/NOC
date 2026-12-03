@@ -6,7 +6,7 @@ import psycopg2
 import streamlit as st
 from dotenv import load_dotenv
 
-from modules import (ai_insights, alerts, analytics, audit_ledger, dashboard, design_demo, devices, incidents,
+from modules import (ai_insights, alerts, analytics, audit_ledger, dashboard, devices, incidents,
                      interfaces_ips, links_vlans, metrics, query_tools, report_center, reports, simulator, theme,
                      topology_3d)
 from modules import data_access as db
@@ -16,7 +16,7 @@ st.set_page_config(page_title="NOC Monitor", page_icon=":material/hub:", layout=
 
 # One entry per screen: navigation label and icon, URL, renderer, and the header shown above it.
 Screen = namedtuple("Screen", "title icon url render heading subtitle actions")
-SECTIONS = {
+ALL_SECTIONS = {
     "Monitor": [
         Screen("Dashboard", ":material/space_dashboard:", "dashboard", dashboard.render, "Enterprise network operations",
                "A Network Operations Centre monitors the company's network 24/7. This database records which devices exist, "
@@ -39,9 +39,7 @@ SECTIONS = {
     ],
     "Database": [
         Screen("Reports", ":material/query_stats:", "reports", reports.render, "Named report queries",
-               "Each card shows the SQL from db/queries.sql, a plain-English explanation and the live result.", []),
-        Screen("Design & constraints", ":material/schema:", "design", design_demo.render, "ER design & constraints",
-               "The ER relationships, ER-to-relational mapping and normalisation, plus invalid operations PostgreSQL refuses.", []),
+               "Each card runs one named query from db/queries.sql and shows a plain-English explanation and the live result.", []),
     ],
     "Insights": [
         Screen("Analytics Studio", ":material/insert_chart:", "analytics", analytics.render, "Analytics Studio",
@@ -61,6 +59,11 @@ SECTIONS = {
                "A rotatable view of devices and links, layered by network tier, coloured by status and sized by alert count.", []),
     ],
 }
+
+# Menus shown in the app. Database and Insights are held back for the next phase (shown directly in the lab);
+# add them back to this list to show them again. Their screens and code stay in the project.
+VISIBLE_SECTIONS = ["Monitor", "Operations"]
+SECTIONS = {name: screens for name, screens in ALL_SECTIONS.items() if name in VISIBLE_SECTIONS}
 
 pages = {section: [st.Page(s.render, title=s.title, icon=s.icon, url_path=s.url, default=s.url == "dashboard")
                    for s in screens] for section, screens in SECTIONS.items()}
@@ -101,15 +104,17 @@ LIVE_KEY = "live"
 def status_chips(s):
     critical, breaches = int(s.open_critical), int(s.sla_breaches)
     fresh = s.hours_since_reading == s.hours_since_reading and s.hours_since_reading <= 6
-    return [
+    chips = [
         theme.chip(f"{critical} critical", "bad" if critical else "ok", pulse=bool(critical)),
         theme.chip(f"{int(s.open_alerts)} open alerts", "warn" if s.open_alerts else "ok"),
         theme.chip(f"{int(s.open_incidents)} open incidents", "warn" if s.open_incidents else "ok"),
         theme.chip(f"{breaches} SLA breaches", "bad" if breaches else "ok"),
-        theme.chip(f"ledger {'valid' if s.ledger_valid else 'BROKEN'}", "ok" if s.ledger_valid else "bad"),
         theme.chip("LIVE · streaming" if st.session_state.get(LIVE_KEY) else f"telemetry {age(s.hours_since_reading)}",
                    "ok" if fresh else "warn", pulse=bool(st.session_state.get(LIVE_KEY))),
     ]
+    if "Insights" in VISIBLE_SECTIONS:  # the audit ledger is an Insights feature
+        chips.insert(4, theme.chip(f"ledger {'valid' if s.ledger_valid else 'BROKEN'}", "ok" if s.ledger_valid else "bad"))
+    return chips
 
 
 def status_bar():
@@ -138,11 +143,12 @@ refresh.button(":material/refresh:", key="refresh", help="Reload the data from P
 
 # ---------- Page header with optional actions ----------
 path = [status.database if status is not None else "noc", section.lower(), screen.url]
-if screen.actions:
+actions_shown = [action for action in screen.actions if action[2] in page_by_url]  # skip links to hidden menus
+if actions_shown:
     head, actions = st.columns([3, 2], vertical_alignment="bottom")
     head.html(theme.page_header(path, screen.heading, screen.subtitle))
     with actions.container(key="head_actions", horizontal=True, horizontal_alignment="right"):
-        for label, action_icon, url in screen.actions:
+        for label, action_icon, url in actions_shown:
             st.page_link(page_by_url[url], label=label, icon=action_icon)
 else:
     st.html(theme.page_header(path, screen.heading, screen.subtitle))

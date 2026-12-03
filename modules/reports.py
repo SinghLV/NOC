@@ -1,4 +1,6 @@
-"""Screen module for Reports (SQL Explorer): one card per named query in db/queries.sql."""
+"""Screen module for Reports: one card per named query in db/queries.sql, with its explanation and live result.
+
+The SQL itself is not shown here; it is presented from db/queries.sql."""
 import streamlit as st
 from modules import data_access as db
 from modules.ui_common import q, err, devices
@@ -9,7 +11,6 @@ def _index_demo():
     demo = db.named_queries()[db.INDEX_DEMO_ID]
     st.markdown(f"**Index demo, Query {demo.query_id}: {demo.title}**")
     st.write(demo.explanation)
-    st.code(demo.display_sql, language="sql")
     d = devices()
     if d.empty:
         return
@@ -25,7 +26,6 @@ def render():
     for idx, report in enumerate(db.report_queries()):
         with st.expander(f"Query {report.query_id}: {report.title}", expanded=idx == 0):
             st.write(report.explanation)
-            st.code(report.display_sql, language="sql")
             params = ()
             if "%s" in report.sql:
                 ii = q(db.APP_SQL["incident_ids"])

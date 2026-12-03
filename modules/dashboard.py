@@ -159,7 +159,7 @@ def _purpose(s):
         [("devices", int(s.devices)), ("metric readings", int(s.readings)), ("alerts", int(s.alerts)),
          ("incidents", int(s.incidents))],
         "Every incident can be followed back to the alerts, readings and devices behind it through foreign keys "
-        "(Query 10 on the Reports screen)."))
+        "(Query 10 in db/queries.sql)."))
 
 
 def _panels():
