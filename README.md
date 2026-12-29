@@ -41,15 +41,17 @@ The design is relational first: one normalised PostgreSQL database of nine relat
   - The four questions above, each with a link to the screen that answers it.
   - A status line, a network-health ring, and tiles for open alerts, open incidents, MTTR (mean time to resolve) and SLA breaches.
   - The incident lifecycle (open → in progress → resolved → closed), alert activity, a live alert feed, CPU per device against its thresholds, the noisiest devices and open incidents.
-- **Status bar on every screen:** the app's name, the **Live** and **Light / Dark** switches and a refresh button.
-- **Screens**, grouped in the top menu. The Database and Insights menus are hidden for now and come back in the next phase (see [Using the app](#using-the-app)):
+- **Status bar on every screen:** the app's name, signed-in user menu (change password / sign out), the **Live** (operators only) and **Light / Dark** switches and a refresh button.
+- **Role-based sign-in:** two roles (`OPERATOR` and `MANAGER`) backed by salted PBKDF2-SHA256 password hashes in `app_user`, lockout after 5 failed attempts (15 minutes), 30-minute idle timeout, and audit rows in `login_event`. Managers connect read-only via `noc_readonly` so PostgreSQL itself refuses writes.
+- **Screens**, grouped in the top menu:
 
-| Menu | Screens |
-|---|---|
-| Monitor | Dashboard, Devices, Interfaces & IPs, Links & VLANs (with a topology graph), Metrics |
-| Operations | Alerts (filter, acknowledge, group into incidents, SLA breaches), Incidents |
-| Database *(hidden for now)* | Reports (the named queries, with EXPLAIN ANALYZE for Query 7) |
-| Insights *(hidden for now)* | Analytics Studio (14 chart types), Query tools (Query Builder, read-only SQL Console, Sandbox), Report Center (PDF, Excel, CSV, HTML), AI Insights (z-score and Isolation Forest anomaly detection), Audit Ledger (hash-chained, tamper-evident), 3D Topology |
+| Menu | Screens | Role |
+|---|---|---|
+| Monitor | Dashboard, Devices, Interfaces & IPs, Links & VLANs (with a topology graph), Metrics | Both (Interfaces, Links & Metrics edit screens: Operator) |
+| Operations | Alerts (clickable Severity/Status pie charts & Device bar chart with chips to filter, acknowledge, group into incidents, SLA breaches), Incidents (ownership & lifecycle) | Both |
+| Analysis | **Analysis by time period** (trends, top devices, models/vendors & IT operators, resources crossing thresholds + heatmap, Dynamic Query with live SQL & CSV export), **Reports** (Time-period report, NOC status report, Incident report, Single named query — export as PDF, Excel, CSV/ZIP or HTML) | Manager |
+| Insights | Ask the NOC *(in progress)*, AI Insights (z-score and Isolation Forest anomaly detection), Audit Ledger (hash-chained, tamper-evident) | Both / Manager |
+| Database *(built, held back in `app.py`)* | Named queries (with EXPLAIN ANALYZE for Query 7), Analytics Studio (14 chart types), Query tools (Query Builder, read-only SQL Console, Sandbox), 3D Topology | — |
 
 ## Database design
 
@@ -251,7 +253,20 @@ Then follow the Python steps for your system (macOS step 4 or Windows step 3), t
 
 ## Using the app
 
-- **Navigate** with the menus across the top: Monitor and Operations. The Database and Insights menus are held back for the next phase. To show them, add `"Database"` and `"Insights"` to `VISIBLE_SECTIONS` near the top of `app.py` and restart the app. Their screens and code are already in the project.
+### Demo login credentials
+
+Local development accounts loaded by `python db/seed.py`:
+
+| Role | Username | Full Name | Password | Access |
+|---|---|---|---|---|
+| **IT Person (`OPERATOR`)** | `operator` | Asha Rao | `Operator@123` | Full operational access (edit devices/interfaces/links/metrics, Live mode, acknowledge alerts, manage incidents) |
+| **IT Person (`OPERATOR`)** | `operator2` | Vikram Nair | `Operator@123` | Same as above |
+| **IT Person (`OPERATOR`)** | `operator3` | Meera Iyer | `Operator@123` | Same as above |
+| **Manager (`MANAGER`)** | `manager` | Rahul Menon | `Manager@123` | Read-only supervision (Analysis by time period, Reports, AI Insights, Audit Ledger) |
+
+Five failed sign-in attempts lock an account for 15 minutes; inactive sessions sign out after 30 minutes.
+
+- **Navigate** with the menus across the top (`Monitor`, `Operations`, and for managers `Analysis` and `Insights`). The `Database` menu screens are already built and tested in the project; add a role (`OPERATOR` / `MANAGER`) to their entries in `ALL_SECTIONS` in `app.py` to expose them.
 - **Live** (status bar) starts and stops the simulated telemetry. While it is on, about two alerts a minute arrive as pop-ups, and the Dashboard updates every 5 seconds.
 - **Light / Dark** (status bar) switches the whole app, including tables and charts. The choice stays while the app is running.
 - **Refresh** (↻) reloads the data from PostgreSQL.
@@ -349,4 +364,4 @@ docker-compose.yml      PostgreSQL 16 in Docker
 
 ## Out of scope
 
-Live collection from real devices (SNMP), automatic device configuration, user login and cloud deployment.
+Live collection from real devices (SNMP), automatic device configuration and cloud deployment.
