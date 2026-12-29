@@ -34,7 +34,7 @@ def render():
                     continue
                 params = (st.selectbox("Incident ID", ii.incident_id.tolist(), key=f"rid{idx}"),)
             try:
-                st.dataframe(q(report.sql, params), use_container_width=True, hide_index=True)
+                st.dataframe(q(report.sql, params), width="stretch", hide_index=True)
                 if report.query_id == db.EXPLAIN_REPORT_ID:
                     st.markdown("**EXPLAIN ANALYZE of this query**")
                     st.code(db.explain_analyze(report.sql, params), language="text")

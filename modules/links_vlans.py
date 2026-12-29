@@ -35,11 +35,11 @@ def render():
                 if st.button("Remove VLAN assignment"):
                     try: db.execute(db.APP_SQL['link_vlan_delete'],po[p]); st.success("Removed.")
                     except Exception as exc: err(exc)
-    st.dataframe(q(db.APP_SQL['links_with_vlan_counts']),use_container_width=True,hide_index=True)
+    st.dataframe(q(db.APP_SQL['links_with_vlan_counts']),width="stretch",hide_index=True)
     if not links.empty:
         g=nx.Graph(); g.add_nodes_from(names.values())
         for x in links.itertuples(): g.add_edge(names[x.source_device_id],names[x.target_device_id],status=x.link_status,bw=x.bandwidth)
         pos=nx.spring_layout(g,seed=42); fig=go.Figure()
         for u,v,data in g.edges(data=True):
             color={"UP":"#22a06b","DEGRADED":"#e6a700","DOWN":"#d64545"}.get(data["status"],"#888"); fig.add_trace(go.Scatter(x=[pos[u][0],pos[v][0]],y=[pos[u][1],pos[v][1]],mode="lines",line=dict(color=color,width=2),text=f"{u} to {v}: {data['status']} / {data['bw']} Mbps",hoverinfo="text",showlegend=False))
-        fig.add_trace(go.Scatter(x=[pos[n][0] for n in g.nodes],y=[pos[n][1] for n in g.nodes],mode="markers+text",text=list(g.nodes),textposition="top center",marker=dict(size=18),showlegend=False)); fig.update_layout(title="Topology · green UP / amber DEGRADED / red DOWN",showlegend=False); st.plotly_chart(fig,use_container_width=True)
+        fig.add_trace(go.Scatter(x=[pos[n][0] for n in g.nodes],y=[pos[n][1] for n in g.nodes],mode="markers+text",text=list(g.nodes),textposition="top center",marker=dict(size=18),showlegend=False)); fig.update_layout(title="Topology · green UP / amber DEGRADED / red DOWN",showlegend=False); st.plotly_chart(fig,width="stretch")

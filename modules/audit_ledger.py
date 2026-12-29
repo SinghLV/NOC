@@ -94,7 +94,7 @@ def render():
     if entity != "All":
         entity_id = c2.selectbox("Entity id", ["All"] + sorted(view["entity_id"].unique().tolist()))
         view = view if entity_id == "All" else view[view["entity_id"] == entity_id]
-    st.dataframe(view, use_container_width=True, hide_index=True)
+    st.dataframe(view, width="stretch", hide_index=True)
 
     incidents = sorted(rows.loc[rows["entity_type"] == "INCIDENT", "entity_id"].unique().tolist())
     if incidents:
@@ -102,7 +102,7 @@ def render():
         with st.expander(f"Query 12: {trail.title}"):
             incident_id = st.selectbox("Incident", incidents, key="ledger_incident")
             st.code(trail.display_sql, language="sql")
-            st.dataframe(q(trail.sql, (incident_id,)), use_container_width=True, hide_index=True)
+            st.dataframe(q(trail.sql, (incident_id,)), width="stretch", hide_index=True)
 
     st.markdown("#### Append-only guard")
     cols = st.columns(3)

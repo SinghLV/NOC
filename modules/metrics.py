@@ -15,6 +15,6 @@ def render():
                 except Exception as exc: err(exc)
     m=q(db.APP_SQL['metrics_last_48h'])
     if not m.empty:
-        selected=st.multiselect("Metric types",sorted(m.metric_type.unique()),default=sorted(m.metric_type.unique())); st.plotly_chart(px.line(m[m.metric_type.isin(selected)],x="recorded_at",y="metric_value",color="device_name",facet_row="metric_type"),use_container_width=True); st.dataframe(m.tail(100),use_container_width=True,hide_index=True)
+        selected=st.multiselect("Metric types",sorted(m.metric_type.unique()),default=sorted(m.metric_type.unique())); st.plotly_chart(px.line(m[m.metric_type.isin(selected)],x="recorded_at",y="metric_value",color="device_name",facet_row="metric_type"),width="stretch"); st.dataframe(m.tail(100),width="stretch",hide_index=True)
     else:
         st.info("No readings in the last 48 hours. Sample data is relative to the seed time; run python db/seed.py to refresh it.")

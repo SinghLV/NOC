@@ -66,7 +66,9 @@ def test_ledger_is_append_only(cursor, statement):
 def test_status_change_appends_a_valid_block(cursor):
     cursor.execute("SELECT COUNT(*) FROM audit_log")
     before = cursor.fetchone()[0]
-    cursor.execute("UPDATE incident SET incident_status = 'CLOSED' WHERE incident_id = 1")
+    cursor.execute("SELECT MIN(incident_id) FROM incident WHERE incident_status <> 'CLOSED'")
+    incident_id = cursor.fetchone()[0]
+    cursor.execute("UPDATE incident SET incident_status = 'CLOSED' WHERE incident_id = %s", (incident_id,))
     cursor.execute("SELECT entity_type, action, new_value FROM audit_log ORDER BY audit_id DESC LIMIT 1")
     assert cursor.fetchone() == ("INCIDENT", "STATUS_CHANGED", "CLOSED")
     cursor.execute(db.ADDON_SQL["ledger_verify"])

@@ -61,7 +61,8 @@ def test_builder_composes_quoted_names_and_bound_values(cursor):
                     'ORDER BY "max_metric_value" DESC LIMIT %s')
     assert params == ("cpu_percent", ("1", "2"), 5)
     cursor.execute(query_sql, params)
-    assert [row[0] for row in cursor.fetchall()] == [1, 2]  # core-rtr-01 peaks at 94.5, core-rtr-02 at 83.2
+    rows = cursor.fetchall()
+    assert {row[0] for row in rows} == {1, 2} and rows[0][1] >= rows[1][1]  # both routers, highest peak first
 
 
 @pytest.mark.parametrize("kwargs", [

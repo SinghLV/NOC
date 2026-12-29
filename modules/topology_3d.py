@@ -67,8 +67,8 @@ def render():
                       scene=dict(xaxis=hidden, yaxis=hidden, zaxis=hidden, aspectmode="manual",
                                  aspectratio=dict(x=1.5, y=1.5, z=1.0),
                                  camera=dict(eye=dict(x=1.7, y=1.7, z=0.6))))  # side-on so the tiers read as layers
-    st.plotly_chart(fig, use_container_width=True)
+    st.plotly_chart(fig, width="stretch")
     st.caption("Drag to rotate, scroll to zoom, hover a device or the middle of a link for details. "
                "Node size grows with the device's alert count. Layered view: routers on top, then firewalls, "
                "distribution and access switches.")
-    st.dataframe(links, use_container_width=True, hide_index=True)
+    st.dataframe(links, width="stretch", hide_index=True)

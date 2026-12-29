@@ -5,11 +5,16 @@ import random
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import sys
+
 import psycopg2
 from dotenv import load_dotenv
 from psycopg2 import sql as pgsql
+from psycopg2.extras import execute_values
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from modules.auth import hash_password  # noqa: E402  (needs the project root on the path)
 
 DEVICES = [
     ("core-rtr-01", "Router", "10.0.0.1", "UP"),
@@ -35,11 +40,117 @@ VLANS = [
     ("management", 99),
 ]
 
+# Vendor, model and site of each device, in device order (device_profile).
+PROFILES = [
+    ("Cisco", "ASR 1001-X", "Bengaluru DC"), ("Cisco", "ASR 1001-X", "Mumbai DC"),
+    ("Fortinet", "FortiGate 200F", "Bengaluru DC"), ("Palo Alto", "PA-3220", "Mumbai DC"),
+    ("Juniper", "EX4300", "Bengaluru campus"), ("Juniper", "EX4300", "Bengaluru campus"),
+    ("Arista", "7050X3", "Mumbai campus"), ("Arista", "7050X3", "Mumbai campus"),
+    ("Aruba", "CX 6300", "Bengaluru campus"), ("Cisco", "Catalyst 9200", "Bengaluru campus"),
+    ("Aruba", "CX 6300", "Mumbai campus"), ("Cisco", "Catalyst 9200", "Mumbai campus"),
+]
+
+# Demo sign-ins (local development values, listed in the README): three operators and one manager.
+USERS = [
+    ("operator", "Asha Rao", "OPERATOR", "Operator@123"),
+    ("operator2", "Vikram Nair", "OPERATOR", "Operator@123"),
+    ("operator3", "Meera Iyer", "OPERATOR", "Operator@123"),
+    ("manager", "Rahul Menon", "MANAGER", "Manager@123"),
+]
+
+# A year of history for period analysis: one reading per metric every 3 hours, ending before the detailed 48 hours.
+HISTORY_DAYS = 365
+HISTORY_STEP_HOURS = 3
+METRIC_TYPES = ["cpu_percent", "memory_percent", "bandwidth_mbps", "latency_ms", "packet_loss_percent"]
+THRESHOLDS = {"cpu_percent": (80, 90), "memory_percent": (85, 95), "latency_ms": (100, 250), "packet_loss_percent": (2, 5)}
+# Some models and resources cross thresholds more often than others, so the analysis has something to find.
+MODEL_SPIKES = {"ASR 1001-X": 0.6, "FortiGate 200F": 1.0, "PA-3220": 1.8, "EX4300": 1.0, "7050X3": 2.2,
+                "CX 6300": 1.5, "Catalyst 9200": 1.1}
+RESOURCE_SPIKES = {"cpu_percent": 1.3, "memory_percent": 1.0, "latency_ms": 1.1, "packet_loss_percent": 1.6}
+BASE_SPIKE_CHANCE = 0.0025
+
 EDGES = [
     (1, 3), (2, 4), (1, 2), (3, 5), (3, 6),
     (4, 7), (4, 8), (5, 6), (5, 9), (6, 10),
     (6, 11), (8, 12), (7, 8), (2, 3),
 ]
+
+
+def baselines(device_id):
+    """Typical cpu, memory, bandwidth, latency and packet loss of one device (by its tier)."""
+    tier = 0 if device_id <= 2 else (1 if device_id <= 4 else (2 if device_id <= 8 else 3))
+    return {"cpu_percent": (25.0, 35.0, 18.0, 10.0)[tier], "memory_percent": (45.0, 60.0, 38.0, 25.0)[tier],
+            "bandwidth_mbps": (650.0, 400.0, 200.0, 45.0)[tier], "latency_ms": (8.0, 12.0, 22.0, 30.0)[tier],
+            "packet_loss_percent": 0.05}
+
+
+def seed_history(cur, now, operator_ids):
+    """Insert a year of readings, let the trigger raise alerts, then group them into incidents that were worked and
+    resolved, each with an owner. Uses its own random generator so the detailed 48 hours stay exactly as before."""
+    rng = random.Random(2026)
+    end = now - timedelta(hours=49)
+    steps = HISTORY_DAYS * 24 // HISTORY_STEP_HOURS
+    rows = []
+    for device_id in range(1, 13):
+        base, model = baselines(device_id), PROFILES[device_id - 1][1]
+        for step in range(steps):
+            at = end - timedelta(hours=HISTORY_STEP_HOURS * (steps - 1 - step), minutes=rng.randint(0, 59))
+            local_hour = (at.hour + 5) % 24  # IST
+            busy = 1.0 if 9 <= local_hour < 19 and at.weekday() < 5 else 0.0  # office hours carry more traffic
+            growth = step / steps  # traffic grows through the year
+            for metric in METRIC_TYPES:
+                chance = BASE_SPIKE_CHANCE * MODEL_SPIKES[model] * RESOURCE_SPIKES.get(metric, 0) * (1 + 0.6 * growth)
+                if metric in THRESHOLDS and rng.random() < chance:
+                    warning, critical = THRESHOLDS[metric]
+                    value = rng.uniform(warning, critical * 1.15)
+                else:
+                    typical = base[metric]
+                    if metric == "cpu_percent":
+                        value = min(75.0, typical + 10 * busy + 6 * growth + rng.gauss(0, 4.0))
+                    elif metric == "memory_percent":
+                        value = min(80.0, typical + 3 * busy + 5 * growth + rng.gauss(0, 3.0))
+                    elif metric == "bandwidth_mbps":
+                        value = typical * (1 + 0.4 * busy + 0.3 * growth) + rng.gauss(0, 30.0)
+                    elif metric == "latency_ms":
+                        value = min(70.0, typical + 3 * busy + rng.gauss(0, 4.0))
+                    else:
+                        value = min(1.2, typical + abs(rng.gauss(0, 0.15)))
+                rows.append((device_id, metric, round(max(0.0, value), 2), at))
+    # The trigger raises an alert for every reading over a threshold, exactly as for live readings.
+    execute_values(cur, "INSERT INTO monitoring_metric (device_id, metric_type, metric_value, recorded_at) VALUES %s",
+                   rows, page_size=5000)
+
+    # Group each device's alerts of one day into an incident that an operator opened, worked and resolved.
+    cur.execute("""SELECT a.alert_id, m.device_id, d.device_name, m.metric_type, a.severity, a.created_at
+                   FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id)
+                   ORDER BY a.created_at""")
+    groups = {}
+    for alert_id, device_id, device_name, metric, severity, created in cur.fetchall():
+        groups.setdefault((device_id, created.date()), []).append((alert_id, device_name, metric, severity, created))
+    for (_, _), alerts in sorted(groups.items(), key=lambda item: item[1][0][4]):
+        critical = any(a[3] == "CRITICAL" for a in alerts)
+        priority = rng.choice(["CRITICAL", "CRITICAL", "HIGH"]) if critical else rng.choice(["MEDIUM", "MEDIUM", "LOW"])
+        # Response: minutes until an operator opened the incident; usually inside the SLA target, sometimes not.
+        late = rng.random() < 0.15
+        minutes = rng.randint(16, 60) if (late and critical) else rng.randint(61, 180) if late else (
+            rng.randint(3, 14) if critical else rng.randint(10, 55))
+        opened = max(a[4] for a in alerts) + timedelta(minutes=minutes)
+        hours = {"CRITICAL": (0.5, 4), "HIGH": (1, 6), "MEDIUM": (2, 12), "LOW": (4, 24)}[priority]
+        resolved = opened + timedelta(hours=rng.uniform(*hours))
+        metrics = ", ".join(sorted({a[2] for a in alerts}))
+        cur.execute("INSERT INTO incident (description, priority, incident_status, opened_at) "
+                    "VALUES (%s, %s, 'IN_PROGRESS', %s) RETURNING incident_id",
+                    (f"{alerts[0][1]}: {metrics}", priority, opened))
+        incident_id = cur.fetchone()[0]
+        cur.execute("UPDATE alert SET incident_id = %s WHERE alert_id = ANY(%s)", (incident_id, [a[0] for a in alerts]))
+        owner = rng.choices(operator_ids, weights=[0.45, 0.35, 0.20])[0]
+        cur.execute("INSERT INTO incident_owner (incident_id, user_id, assigned_at) VALUES (%s, %s, %s)",
+                    (incident_id, owner, opened))
+        cur.execute("UPDATE incident SET incident_status = 'RESOLVED', resolved_at = %s WHERE incident_id = %s",
+                    (resolved, incident_id))
+        if resolved < now - timedelta(days=30) and rng.random() < 0.7:
+            cur.execute("UPDATE incident SET incident_status = 'CLOSED' WHERE incident_id = %s", (incident_id,))
+    return len(rows), len(groups)
 
 
 def seed_database(dsn: str | None = None) -> dict:
@@ -67,6 +178,10 @@ def seed_database(dsn: str | None = None) -> dict:
             cur.execute("ALTER TABLE audit_log DISABLE TRIGGER trg_audit_no_change;")
             cur.execute("""
                 TRUNCATE TABLE
+                  incident_owner,
+                  login_event,
+                  app_user,
+                  device_profile,
                   anomaly_score,
                   audit_log,
                   alert,
@@ -89,6 +204,14 @@ def seed_database(dsn: str | None = None) -> dict:
                     "INSERT INTO network_device(device_name, device_type, management_ip, status) VALUES (%s,%s,%s,%s)",
                     (name, kind, ip, status),
                 )
+
+            # 3b. Device vendor, model and site; demo users with hashed passwords
+            execute_values(cur, "INSERT INTO device_profile (device_id, vendor, model, site) VALUES %s",
+                           [(i, *profile) for i, profile in enumerate(PROFILES, 1)])
+            execute_values(cur, "INSERT INTO app_user (username, full_name, role, password_hash) VALUES %s",
+                           [(u, name, role, hash_password(pw)) for u, name, role, pw in USERS])
+            cur.execute("SELECT user_id FROM app_user WHERE role = 'OPERATOR' ORDER BY user_id")
+            operator_ids = [row[0] for row in cur.fetchall()]
 
             # 4. Seed Interfaces (~30) and IPs (~45)
             # Access switch 4 (device 12, port 3) has no IP address for LEFT JOIN demo
@@ -142,6 +265,13 @@ def seed_database(dsn: str | None = None) -> dict:
                     "INSERT INTO link_vlan(link_id, vlan_id) VALUES (%s,%s)",
                     (link, vlan),
                 )
+
+            # 6b. A year of history: readings, trigger-raised alerts, and incidents worked and resolved by operators.
+            history_readings, history_incidents = seed_history(cur, datetime.now(timezone.utc), operator_ids)
+            print(f"History: {history_readings} readings, {history_incidents} resolved incidents over {HISTORY_DAYS} days")
+            # Resolving history incidents brought devices back UP; restore today's statuses.
+            for name, _, _, status in DEVICES:
+                cur.execute("UPDATE network_device SET status = %s WHERE device_name = %s", (status, name))
 
             # 7. Seed ~600 Metrics across 48h with injected anomalies
             # 12 devices * 5 metrics * 10 time samples = 600 readings
@@ -247,7 +377,7 @@ def seed_database(dsn: str | None = None) -> dict:
             cur.execute(
                 "SELECT a.alert_id, d.device_name, m.metric_type, a.created_at "
                 "FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) "
-                "ORDER BY a.alert_id"
+                "WHERE a.incident_id IS NULL ORDER BY a.alert_id"
             )
             all_alerts = cur.fetchall()
             print(f"Trigger-generated alerts count: {len(all_alerts)}")
@@ -288,6 +418,12 @@ def seed_database(dsn: str | None = None) -> dict:
                         (opened_at + timedelta(hours=hours_to_resolve), inc_id),
                     )
 
+            # The first operator is handling the incidents that are being worked; the OPEN one is still unassigned.
+            cur.execute("INSERT INTO incident_owner (incident_id, user_id, assigned_at) "
+                        "SELECT incident_id, %s, opened_at FROM incident "
+                        "WHERE incident_status <> 'OPEN' AND incident_id NOT IN (SELECT incident_id FROM incident_owner)",
+                        (operator_ids[0],))
+
             # 9. Verify the Audit Ledger chain
             cur.execute("SELECT is_valid, first_broken_id, rows_checked FROM fn_verify_audit_chain()")
             chain_status = cur.fetchone()
@@ -314,6 +450,9 @@ def seed_database(dsn: str | None = None) -> dict:
                 "alert",
                 "incident",
                 "audit_log",
+                "device_profile",
+                "app_user",
+                "incident_owner",
             ]
             row_counts = {}
             for tbl in tables:

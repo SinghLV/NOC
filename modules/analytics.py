@@ -19,7 +19,7 @@ def render():
                     try:
                         fig = charts.make_chart(q(preset.sql), preset.chart, preset.x, preset.y, preset.color)
                         fig.update_layout(height=320)
-                        st.plotly_chart(fig, use_container_width=True, key=f"gallery_{start}_{preset.name}")
+                        st.plotly_chart(fig, width="stretch", key=f"gallery_{start}_{preset.name}")
                     except ValueError as exc:
                         st.info(str(exc))
                     with st.expander("SQL"):
@@ -35,4 +35,4 @@ def render():
         st.caption(f"Switch between {len(charts.CHART_TYPES)} chart types; types that do not fit the columns say why.")
         chart_switcher(df, "studio", preset)
         with st.expander(f"Data ({len(df)} rows)"):
-            st.dataframe(df, use_container_width=True, hide_index=True)
+            st.dataframe(df, width="stretch", hide_index=True)

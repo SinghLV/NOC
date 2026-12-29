@@ -25,4 +25,4 @@ def render():
                             for value in values: cur.execute(db.APP_SQL['ip_create'],(io[iface],value,mask or None))
                         st.success(f"Added {len(values)} separate IP row(s).")
                     except Exception as exc: err(exc)
-    st.dataframe(q(db.APP_SQL['interfaces_with_ips']),use_container_width=True,hide_index=True)
+    st.dataframe(q(db.APP_SQL['interfaces_with_ips']),width="stretch",hide_index=True)

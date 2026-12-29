@@ -12,18 +12,40 @@ from psycopg2.extras import execute_values
 
 from modules import sql_guard
 
-def connect():
-    """Open the configured PostgreSQL connection."""
+def _session_role():
+    """The signed-in user's role in a running app, or None (tests, the seed script, before sign-in)."""
+    try:
+        from streamlit import runtime
+        if not runtime.exists():
+            return None
+        import streamlit as st
+        user = st.session_state.get("user")
+        return user.get("role") if user else None
+    except Exception:
+        return None
+
+
+def connect(privileged=False):
+    """Open a PostgreSQL connection for the signed-in user.
+
+    A manager supervises read-only, so a manager's connection logs in as noc_readonly (when READONLY_DATABASE_URL is
+    set) and is a read-only transaction either way: PostgreSQL itself refuses any write. privileged=True is only for
+    sign-in bookkeeping, which runs before anyone is signed in.
+    """
     url = os.getenv("DATABASE_URL")
     if not url:
         raise RuntimeError("DATABASE_URL is not set. Copy .env.example to .env and export it.")
-    return psycopg2.connect(url)
+    manager = not privileged and _session_role() == "MANAGER"
+    conn = psycopg2.connect(os.getenv("READONLY_DATABASE_URL") or url if manager else url)
+    if manager:
+        conn.set_session(readonly=True)
+    return conn
 
 
 @contextmanager
-def connection():
+def connection(privileged=False):
     """Open one transaction and always close the underlying PostgreSQL connection."""
-    conn = connect()
+    conn = connect(privileged)
     try:
         with conn:
             yield conn
@@ -53,8 +75,23 @@ def execute(sql, params=(), returning=False):
         return cur.fetchone() if returning else cur.rowcount
 
 
-def create_incident_for_alerts(description, priority, alert_ids, incident_id=None):
-    """Create/attach incident and alerts atomically so an incident is never created empty."""
+def save_device(device, profile, device_id=None):
+    """Add a device (device_id None) or change one, together with its vendor, model and site, in one transaction."""
+    with connection() as conn, conn.cursor() as cur:
+        if device_id is None:
+            cur.execute(APP_SQL["device_create"], device)
+            device_id = cur.fetchone()[0]
+        else:
+            cur.execute(APP_SQL["device_update"], (*device, device_id))
+        cur.execute(APP_SQL["device_profile_upsert"], (device_id, *profile))
+        return device_id
+
+
+def create_incident_for_alerts(description, priority, alert_ids, incident_id=None, owner_id=None):
+    """Create/attach incident and alerts atomically so an incident is never created empty.
+
+    owner_id, when given, records who is handling a new incident, in the same transaction.
+    """
     if not alert_ids:
         raise ValueError("Select at least one alert.")
     with connection() as conn, conn.cursor() as cur:
@@ -62,11 +99,77 @@ def create_incident_for_alerts(description, priority, alert_ids, incident_id=Non
             # Create the incident and attach selected alerts in the same transaction.
             cur.execute("INSERT INTO incident(description,priority,incident_status) VALUES (%s,%s,'OPEN') RETURNING incident_id", (description,priority))
             incident_id = cur.fetchone()[0]
+            if owner_id is not None:
+                # The operator who opens the incident is the one handling it.
+                cur.execute(APP_SQL["incident_take_ownership"], (incident_id, owner_id))
         # Only attach alerts that are currently unassigned; any mismatch rolls the whole transaction back.
         cur.execute("UPDATE alert SET incident_id=%s WHERE alert_id = ANY(%s) AND incident_id IS NULL", (incident_id, alert_ids))
         if cur.rowcount != len(set(alert_ids)):
             raise ValueError("One or more selected alerts were already assigned.")
         return incident_id
+
+
+# ---------- Sign-in bookkeeping (privileged connection: it runs before anyone is signed in) ----------
+AUTH_SQL = {
+    # The account behind a username, with how many minutes of lockout remain (0 when not locked).
+    "user_for_login": """SELECT user_id, username, full_name, role, password_hash, failed_attempts, is_active,
+       GREATEST(0, CEIL(EXTRACT(EPOCH FROM locked_until - now()) / 60))::int AS locked_minutes_left
+FROM app_user WHERE username = %s""",
+    # Record one sign-in attempt.
+    "record_login": "INSERT INTO login_event (username, success, reason) VALUES (%s, %s, %s)",
+    # A wrong password: count it, and lock the account once the limit is reached; returns whether it is now locked.
+    "record_failure": """UPDATE app_user
+SET failed_attempts = CASE WHEN failed_attempts + 1 >= %s THEN 0 ELSE failed_attempts + 1 END,
+    locked_until = CASE WHEN failed_attempts + 1 >= %s THEN now() + make_interval(mins => %s) ELSE locked_until END
+WHERE user_id = %s
+RETURNING locked_until IS NOT NULL AND locked_until > now()""",
+    # A successful sign-in clears the failure count and any lock.
+    "record_success": "UPDATE app_user SET failed_attempts = 0, locked_until = NULL WHERE user_id = %s",
+    # Password hash of one user, to check the current password before changing it.
+    "password_hash_of": "SELECT password_hash FROM app_user WHERE user_id = %s",
+    # Store a new password hash.
+    "set_password_hash": "UPDATE app_user SET password_hash = %s WHERE user_id = %s",
+}
+
+
+def user_for_login(username):
+    """The account for a sign-in attempt as a dict, or None."""
+    with connection(privileged=True) as conn, conn.cursor() as cur:
+        cur.execute(AUTH_SQL["user_for_login"], (username,))
+        row = cur.fetchone()
+        return dict(zip([c.name for c in cur.description], row)) if row else None
+
+
+def record_login(username, success, reason=None):
+    with connection(privileged=True) as conn, conn.cursor() as cur:
+        cur.execute(AUTH_SQL["record_login"], (username, success, reason))
+
+
+def record_failed_login(user_id, username, max_failed, lock_minutes):
+    """Count a wrong password and log it in one transaction; returns True when the account is now locked."""
+    with connection(privileged=True) as conn, conn.cursor() as cur:
+        cur.execute(AUTH_SQL["record_failure"], (max_failed, max_failed, lock_minutes, user_id))
+        locked = cur.fetchone()[0]
+        cur.execute(AUTH_SQL["record_login"], (username, False, "locked now" if locked else "wrong password"))
+        return locked
+
+
+def record_successful_login(user_id, username):
+    with connection(privileged=True) as conn, conn.cursor() as cur:
+        cur.execute(AUTH_SQL["record_success"], (user_id,))
+        cur.execute(AUTH_SQL["record_login"], (username, True, None))
+
+
+def password_hash_of(user_id):
+    with connection(privileged=True) as conn, conn.cursor() as cur:
+        cur.execute(AUTH_SQL["password_hash_of"], (user_id,))
+        row = cur.fetchone()
+        return row[0] if row else ""
+
+
+def set_password_hash(user_id, password_hash):
+    with connection(privileged=True) as conn, conn.cursor() as cur:
+        cur.execute(AUTH_SQL["set_password_hash"], (password_hash, user_id))
 
 
 QUERIES_FILE = Path(__file__).resolve().parents[1] / "db" / "queries.sql"
@@ -100,7 +203,8 @@ def report_queries():
 
 # Screen SQL statements are centralized here. Comments describe each statement's purpose.
 APP_SQL = {
-    "devices_list": "SELECT device_id,device_name,device_type,management_ip,status FROM network_device ORDER BY device_name",  # Populate device search and selector controls.
+    "devices_list": "SELECT d.device_id,d.device_name,d.device_type,p.vendor,p.model,p.site,d.management_ip,d.status FROM network_device d LEFT JOIN device_profile p USING (device_id) ORDER BY d.device_name",  # Devices with their vendor, model and site for search and selectors.
+    "device_profile_upsert": "INSERT INTO device_profile (device_id, vendor, model, site) VALUES (%s, %s, %s, %s) ON CONFLICT (device_id) DO UPDATE SET vendor = EXCLUDED.vendor, model = EXCLUDED.model, site = EXCLUDED.site",  # Store or change a device's vendor, model and site.
     "shell_status": "SELECT current_database() AS database",  # Checks the connection and names the database in the page path.
     # Dashboard in one row: devices, alerts, incidents, resolution time and SLA.
     "dashboard_summary": """SELECT
@@ -138,7 +242,7 @@ GROUP BY m.device_id, m.metric_type""",
     "dashboard_alerts_by_hour": "SELECT date_trunc('hour',created_at) AS hour,severity,COUNT(*) AS alerts FROM alert WHERE created_at>=now()-interval '48 hours' GROUP BY 1,2 ORDER BY 1",  # Aggregate alert volume for the 48-hour chart.
     "dashboard_top_alert_devices": "SELECT device_name,alert_count FROM v_device_alert_counts ORDER BY alert_count DESC LIMIT 5",  # Select five devices with the most alerts.
     "dashboard_latest_cpu": "SELECT DISTINCT ON (d.device_id) d.device_name,m.metric_value,m.recorded_at FROM monitoring_metric m JOIN network_device d USING(device_id) WHERE m.metric_type='cpu_percent' ORDER BY d.device_id,m.recorded_at DESC",  # Show each device's most recent CPU reading.
-    "device_create": "INSERT INTO network_device(device_name,device_type,management_ip,status) VALUES (%s,%s,%s,%s)",  # Add a device with bound form values.
+    "device_create": "INSERT INTO network_device(device_name,device_type,management_ip,status) VALUES (%s,%s,%s,%s) RETURNING device_id",  # Add a device with bound form values.
     "device_update": "UPDATE network_device SET device_name=%s,device_type=%s,management_ip=%s,status=%s WHERE device_id=%s",  # Edit a selected device.
     "device_delete": "DELETE FROM network_device WHERE device_id=%s",  # Let foreign keys protect referenced devices.
     "device_interfaces_ips": "SELECT di.interface_name,di.mac_address,di.status,ip.ip_address,ip.subnet_mask FROM device_interface di LEFT JOIN ip_address ip USING(interface_id) WHERE di.device_id=%s",  # Show a device's interfaces and addresses.
@@ -159,28 +263,17 @@ GROUP BY m.device_id, m.metric_type""",
     "links_with_vlan_counts": "SELECT l.link_id,s.device_name source,t.device_name target,l.bandwidth,l.link_status,COUNT(lv.vlan_id) vlan_count FROM network_link l JOIN network_device s ON s.device_id=l.source_device_id JOIN network_device t ON t.device_id=l.target_device_id LEFT JOIN link_vlan lv USING(link_id) GROUP BY l.link_id,s.device_name,t.device_name ORDER BY l.link_id",  # List links with their attached VLAN totals.
     "metric_create": "INSERT INTO monitoring_metric(device_id,metric_type,metric_value) VALUES (%s,%s,%s)",  # Insert a reading and let the trigger raise any alert.
     "metrics_last_48h": "SELECT d.device_name,m.metric_type,m.metric_value,m.recorded_at FROM monitoring_metric m JOIN network_device d USING(device_id) WHERE m.recorded_at>=now()-interval '48 hours' ORDER BY m.recorded_at",  # Load recent metric points for charts.
-    "alert_filter": "SELECT a.alert_id,a.severity,a.message,a.alert_status,a.created_at,d.device_name,a.incident_id FROM alert a JOIN monitoring_metric m USING(metric_id) JOIN network_device d USING(device_id) WHERE a.severity=ANY(%s) AND a.alert_status=ANY(%s)",  # Filter alerts using severity and status arrays.
-    "alert_device_filter": " AND d.device_name=%s",  # Add an optional device predicate with a bound value.
-    "alert_order": " ORDER BY a.created_at DESC",  # Show newest alerts first.
+    "alerts_in_period": "SELECT a.alert_id, a.created_at, a.severity, a.alert_status, d.device_name, p.model, m.metric_type, m.metric_value, a.incident_id, a.message FROM alert a JOIN monitoring_metric m USING (metric_id) JOIN network_device d USING (device_id) LEFT JOIN device_profile p USING (device_id) WHERE a.created_at >= now() - make_interval(days => %s) ORDER BY a.created_at DESC",  # Alerts raised in the last N days with device, model and reading, newest first.
+    "alerts_acknowledge": "UPDATE alert SET alert_status = 'ACKNOWLEDGED' WHERE alert_id = ANY(%s) AND alert_status = 'OPEN'",  # Acknowledge the chosen alerts that are still open (stops their SLA clock).
     "active_incidents": "SELECT incident_id,description FROM incident WHERE incident_status IN ('OPEN','IN_PROGRESS') ORDER BY opened_at DESC",  # List incidents that may accept alert attachments.
-    "alert_acknowledge": "UPDATE alert SET alert_status='ACKNOWLEDGED' WHERE alert_id=%s AND alert_status='OPEN'",  # Acknowledge an open alert.
-    "incidents_list": "SELECT incident_id,description,priority,incident_status,opened_at,resolved_at FROM incident ORDER BY opened_at DESC",  # Populate the incident list.
+    "incidents_list": "SELECT i.incident_id,i.description,i.priority,i.incident_status,u.full_name AS handled_by,i.opened_at,i.resolved_at FROM incident i LEFT JOIN incident_owner o USING (incident_id) LEFT JOIN app_user u ON u.user_id = o.user_id WHERE i.incident_status = ANY(%s) ORDER BY i.opened_at DESC LIMIT 500",  # Incidents in the chosen states, newest first, with who is handling each.
     "incident_resolution": "SELECT incident_id,priority,opened_at,resolved_at,resolution_time FROM v_incident_resolution_time WHERE incident_id=%s",  # Read the derived resolution time for one incident.
     "incident_alert_details": "SELECT a.alert_id,a.severity,a.message,a.alert_status,m.metric_type,m.metric_value,d.device_name FROM alert a JOIN monitoring_metric m USING(metric_id) JOIN network_device d USING(device_id) WHERE a.incident_id=%s",  # Trace attached alerts to readings and devices.
     "incident_status_update": "UPDATE incident SET incident_status=%s WHERE incident_id=%s",  # Change state and invoke the resolution trigger when applicable.
+    "incident_take_ownership": "INSERT INTO incident_owner (incident_id, user_id) VALUES (%s, %s) ON CONFLICT (incident_id) DO UPDATE SET user_id = EXCLUDED.user_id, assigned_at = now()",  # Record (or change) who is handling an incident.
     "incident_ids": "SELECT incident_id FROM incident ORDER BY incident_id",  # Provide choices to the incident trace report.
     "explain_prefix": "EXPLAIN ANALYZE ",  # Prefix the named latest-metric query with its query plan command.
 }
-
-def alerts_for_filter(severities, statuses, device_name="All"):
-    """Filter alerts by severity, status and optional device with bound values."""
-    sql = APP_SQL["alert_filter"]
-    params = [severities, statuses]
-    if device_name != "All":
-        sql += APP_SQL["alert_device_filter"]
-        params.append(device_name)
-    return query(sql + APP_SQL["alert_order"], tuple(params))
-
 
 def insert_readings(readings):
     """Insert simulated (device_id, metric_type, value) readings in one transaction; returns the alerts they raised."""
@@ -232,13 +325,15 @@ ADDON_SQL = {
         ON CONFLICT (query_name) DO UPDATE SET query_text = EXCLUDED.query_text, created_at = now()""",
     # Remove one saved query.
     "saved_query_delete": "DELETE FROM saved_query WHERE query_id = %s",
-    # Every reading with its device and whether the trigger raised an alert for it (the static-rule baseline).
+    # Recent readings with their device and whether the trigger raised an alert for each (the static-rule baseline).
     "ml_readings": """
         SELECT m.metric_id, m.device_id, d.device_name, m.metric_type,
                m.metric_value::float AS metric_value, m.recorded_at,
                EXISTS (SELECT 1 FROM alert a WHERE a.metric_id = m.metric_id) AS has_alert
         FROM monitoring_metric m
         JOIN network_device d USING (device_id)
+        -- the latest 48-hour monitoring window (the year of history is for period analysis, not for these models)
+        WHERE m.recorded_at >= (SELECT MAX(recorded_at) FROM monitoring_metric) - INTERVAL '48 hours'
         ORDER BY m.device_id, m.metric_type, m.recorded_at""",
     # Store one model's score per reading; re-running a model replaces its previous scores.
     "ml_score_upsert": """
@@ -558,7 +653,7 @@ def save_model_scores(model_name, scores):
 # ---------- Audit ledger ----------
 def ledger_try_change(kind):
     """Try a direct UPDATE, DELETE or TRUNCATE on audit_log; return the refusal (always rolled back)."""
-    conn = connect()
+    conn = connect(privileged=True)  # a demo that always rolls back, also for read-only managers
     try:
         with conn.cursor() as cur:
             cur.execute(ADDON_SQL[f"ledger_try_{kind}"])
@@ -576,7 +671,7 @@ def ledger_tamper(audit_id, mode):
     mode: "edit" changes a value, "delete" removes the block, "forge" edits and then rehashes every later block.
     Returns a dict with the verification and head hash during the tamper and after the rollback.
     """
-    conn = connect()
+    conn = connect(privileged=True)  # a demo that always rolls back, also for read-only managers
     try:
         with conn.cursor() as cur:
             cur.execute(ADDON_SQL["ledger_head"])
@@ -659,4 +754,256 @@ def incident_report_sections(incident_id):
         report_section("Trace to devices (Query 10)", "query", "10", (incident_id,)),
         report_section("Audit ledger trail (Query 12)", "query", "12", (incident_id,)),
     ]
+
+
+# ---------- Time-period analysis & period reports ----------
+# All queries accept (start_ts, end_ts) except period_trend which accepts (bucket, start_ts, end_ts)
+# and period_alerts_filtered which accepts dynamic filter clauses.
+# NOTE: On app_user, only select (user_id, username, full_name, role, is_active) so noc_readonly can run them.
+ANALYSIS_SQL = {
+    "period_summary": """SELECT
+       COUNT(*) AS total_alerts,
+       COUNT(*) FILTER (WHERE a.severity = 'CRITICAL') AS critical_alerts,
+       COUNT(*) FILTER (WHERE a.severity = 'WARNING') AS warning_alerts,
+       COUNT(*) FILTER (WHERE a.severity = 'INFO') AS info_alerts,
+       COUNT(*) FILTER (WHERE a.alert_status = 'OPEN') AS open_alerts,
+       COUNT(*) FILTER (WHERE a.alert_status = 'ACKNOWLEDGED') AS ack_alerts,
+       COUNT(*) FILTER (WHERE a.alert_status = 'RESOLVED') AS resolved_alerts,
+       COUNT(*) FILTER (WHERE a.incident_id IS NOT NULL) AS grouped_alerts,
+       (SELECT COUNT(*) FROM alert a2
+        JOIN alert_sla s ON s.severity = a2.severity
+        WHERE a2.created_at >= %s AND a2.created_at <= %s
+          AND a2.alert_status = 'OPEN'
+          AND a2.created_at < now() - make_interval(mins => s.ack_minutes)) AS sla_breaches,
+       (SELECT COUNT(*) FROM incident i
+        WHERE i.opened_at >= %s AND i.opened_at <= %s) AS incidents_opened,
+       (SELECT COUNT(*) FROM incident i
+        WHERE i.opened_at >= %s AND i.opened_at <= %s AND i.resolved_at IS NOT NULL) AS incidents_resolved,
+       (SELECT ROUND(AVG(EXTRACT(EPOCH FROM (i.resolved_at - i.opened_at)) / 60)::numeric, 1)
+        FROM incident i
+        WHERE i.opened_at >= %s AND i.opened_at <= %s AND i.resolved_at IS NOT NULL) AS avg_resolution_minutes
+FROM alert a
+WHERE a.created_at >= %s AND a.created_at <= %s""",
+    "period_kpi_rows": """WITH window_bounds AS (
+    SELECT %s::timestamptz AS start_ts, %s::timestamptz AS end_ts
+)
+SELECT 'Total alerts' AS indicator, COUNT(*)::text AS value
+FROM alert a, window_bounds w WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts
+UNION ALL SELECT 'Critical alerts', COUNT(*)::text
+FROM alert a, window_bounds w WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts AND a.severity = 'CRITICAL'
+UNION ALL SELECT 'Warning alerts', COUNT(*)::text
+FROM alert a, window_bounds w WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts AND a.severity = 'WARNING'
+UNION ALL SELECT 'Open alerts', COUNT(*)::text
+FROM alert a, window_bounds w WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts AND a.alert_status = 'OPEN'
+UNION ALL SELECT 'Acknowledged alerts', COUNT(*)::text
+FROM alert a, window_bounds w WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts AND a.alert_status = 'ACKNOWLEDGED'
+UNION ALL SELECT 'Resolved alerts', COUNT(*)::text
+FROM alert a, window_bounds w WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts AND a.alert_status = 'RESOLVED'
+UNION ALL SELECT 'SLA breaches (still open)', COUNT(*)::text
+FROM alert a JOIN alert_sla s USING (severity), window_bounds w
+WHERE a.created_at >= w.start_ts AND a.created_at <= w.end_ts
+  AND a.alert_status = 'OPEN'
+  AND a.created_at < now() - make_interval(mins => s.ack_minutes)
+UNION ALL SELECT 'Incidents opened', COUNT(*)::text
+FROM incident i, window_bounds w WHERE i.opened_at >= w.start_ts AND i.opened_at <= w.end_ts
+UNION ALL SELECT 'Incidents resolved', COUNT(*)::text
+FROM incident i, window_bounds w WHERE i.opened_at >= w.start_ts AND i.opened_at <= w.end_ts AND i.resolved_at IS NOT NULL
+UNION ALL SELECT 'Avg resolution (minutes)',
+       COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (i.resolved_at - i.opened_at)) / 60)::numeric, 1)::text, '-')
+FROM incident i, window_bounds w WHERE i.opened_at >= w.start_ts AND i.opened_at <= w.end_ts AND i.resolved_at IS NOT NULL""",
+    "period_trend": """SELECT date_trunc(%s, a.created_at) AS bucket, a.severity, COUNT(*) AS alerts
+FROM alert a
+WHERE a.created_at >= %s AND a.created_at <= %s
+GROUP BY 1, 2
+ORDER BY 1, 2""",
+    "period_severity_counts": """SELECT a.severity, COUNT(*) AS alerts
+FROM alert a
+WHERE a.created_at >= %s AND a.created_at <= %s
+GROUP BY a.severity
+ORDER BY CASE a.severity WHEN 'CRITICAL' THEN 1 WHEN 'WARNING' THEN 2 ELSE 3 END""",
+    "period_status_counts": """SELECT a.alert_status, COUNT(*) AS alerts
+FROM alert a
+WHERE a.created_at >= %s AND a.created_at <= %s
+GROUP BY a.alert_status
+ORDER BY CASE a.alert_status WHEN 'OPEN' THEN 1 WHEN 'ACKNOWLEDGED' THEN 2 ELSE 3 END""",
+    "period_top_devices": """SELECT d.device_name,
+       d.device_type,
+       COALESCE(p.vendor, 'Unknown') AS vendor,
+       COALESCE(p.model, 'Unknown') AS model,
+       COALESCE(p.site, 'Unknown') AS site,
+       COUNT(*) AS total_alerts,
+       COUNT(*) FILTER (WHERE a.severity = 'CRITICAL') AS critical_alerts,
+       COUNT(*) FILTER (WHERE a.severity = 'WARNING') AS warning_alerts,
+       COUNT(*) FILTER (WHERE a.alert_status = 'OPEN') AS open_alerts,
+       ROUND(100.0 * COUNT(*) / NULLIF(SUM(COUNT(*)) OVER (), 0), 1) AS share_pct
+FROM alert a
+JOIN monitoring_metric m USING (metric_id)
+JOIN network_device d USING (device_id)
+LEFT JOIN device_profile p USING (device_id)
+WHERE a.created_at >= %s AND a.created_at <= %s
+GROUP BY d.device_id, d.device_name, d.device_type, p.vendor, p.model, p.site
+ORDER BY total_alerts DESC, critical_alerts DESC, d.device_name""",
+    "period_top_models": """SELECT COALESCE(p.vendor, 'Unknown') AS vendor,
+       COALESCE(p.model, 'Unknown') AS model,
+       COUNT(DISTINCT d.device_id) AS device_count,
+       COUNT(*) AS total_alerts,
+       ROUND(COUNT(*)::numeric / NULLIF(COUNT(DISTINCT d.device_id), 0), 1) AS alerts_per_device,
+       COUNT(*) FILTER (WHERE a.severity = 'CRITICAL') AS critical_alerts,
+       COUNT(*) FILTER (WHERE a.severity = 'WARNING') AS warning_alerts,
+       ROUND(100.0 * COUNT(*) / NULLIF(SUM(COUNT(*)) OVER (), 0), 1) AS share_pct
+FROM alert a
+JOIN monitoring_metric m USING (metric_id)
+JOIN network_device d USING (device_id)
+LEFT JOIN device_profile p USING (device_id)
+WHERE a.created_at >= %s AND a.created_at <= %s
+GROUP BY p.vendor, p.model
+ORDER BY total_alerts DESC, alerts_per_device DESC, p.model""",
+    "period_top_operators": """SELECT COALESCE(u.full_name, 'Unassigned') AS operator_name,
+       COALESCE(u.username, '-') AS username,
+       COUNT(DISTINCT i.incident_id) AS incidents_handled,
+       COUNT(DISTINCT i.incident_id) FILTER (WHERE i.resolved_at IS NOT NULL) AS incidents_resolved,
+       COUNT(DISTINCT a.alert_id) AS alerts_handled,
+       ROUND(AVG(EXTRACT(EPOCH FROM (i.resolved_at - i.opened_at)) / 60)
+             FILTER (WHERE i.resolved_at IS NOT NULL)::numeric, 1) AS avg_resolution_minutes
+FROM incident i
+LEFT JOIN incident_owner o ON o.incident_id = i.incident_id
+LEFT JOIN app_user u ON u.user_id = o.user_id
+LEFT JOIN alert a ON a.incident_id = i.incident_id
+WHERE i.opened_at >= %s AND i.opened_at <= %s
+GROUP BY u.user_id, u.full_name, u.username
+ORDER BY incidents_handled DESC, alerts_handled DESC, operator_name""",
+    "period_resources_thresholds": """SELECT m.metric_type AS resource,
+       COUNT(*) AS total_readings,
+       COUNT(a.alert_id) AS threshold_crossings,
+       COUNT(a.alert_id) FILTER (WHERE a.severity = 'WARNING') AS warning_crossings,
+       COUNT(a.alert_id) FILTER (WHERE a.severity = 'CRITICAL') AS critical_crossings,
+       ROUND(100.0 * COUNT(a.alert_id) / NULLIF(COUNT(*), 0), 2) AS crossing_rate_pct,
+       ROUND(MAX(m.metric_value)::numeric, 2) AS max_value,
+       ROUND(AVG(m.metric_value)::numeric, 2) AS avg_value
+FROM monitoring_metric m
+LEFT JOIN alert a ON a.metric_id = m.metric_id
+WHERE m.recorded_at >= %s AND m.recorded_at <= %s
+  AND m.metric_type IN ('cpu_percent', 'memory_percent', 'latency_ms', 'packet_loss_percent')
+GROUP BY m.metric_type
+ORDER BY threshold_crossings DESC, crossing_rate_pct DESC, m.metric_type""",
+    "period_device_resource_matrix": """SELECT d.device_name,
+       m.metric_type AS resource,
+       COUNT(*) AS threshold_crossings
+FROM alert a
+JOIN monitoring_metric m USING (metric_id)
+JOIN network_device d USING (device_id)
+WHERE a.created_at >= %s AND a.created_at <= %s
+GROUP BY d.device_name, m.metric_type
+ORDER BY d.device_name, m.metric_type""",
+    "period_resolution_by_priority": """SELECT i.priority,
+       COUNT(*) AS incidents,
+       COUNT(*) FILTER (WHERE i.resolved_at IS NOT NULL) AS resolved,
+       ROUND(AVG(EXTRACT(EPOCH FROM (i.resolved_at - i.opened_at)) / 60)
+             FILTER (WHERE i.resolved_at IS NOT NULL)::numeric, 1) AS avg_minutes,
+       ROUND(MAX(EXTRACT(EPOCH FROM (i.resolved_at - i.opened_at)) / 60)
+             FILTER (WHERE i.resolved_at IS NOT NULL)::numeric, 1) AS max_minutes
+FROM incident i
+WHERE i.opened_at >= %s AND i.opened_at <= %s
+GROUP BY i.priority
+ORDER BY CASE i.priority WHEN 'CRITICAL' THEN 1 WHEN 'HIGH' THEN 2 WHEN 'MEDIUM' THEN 3 ELSE 4 END""",
+    "period_alerts_detail": """SELECT a.alert_id,
+       a.created_at,
+       a.severity,
+       a.alert_status,
+       d.device_name,
+       COALESCE(p.vendor, 'Unknown') AS vendor,
+       COALESCE(p.model, 'Unknown') AS model,
+       m.metric_type AS resource,
+       m.metric_value,
+       a.incident_id,
+       a.message
+FROM alert a
+JOIN monitoring_metric m USING (metric_id)
+JOIN network_device d USING (device_id)
+LEFT JOIN device_profile p USING (device_id)
+WHERE a.created_at >= %s AND a.created_at <= %s
+ORDER BY a.created_at DESC
+LIMIT 500""",
+    "period_incidents_detail": """SELECT i.incident_id,
+       i.description,
+       i.priority,
+       i.incident_status,
+       COALESCE(u.full_name, 'Unassigned') AS handled_by,
+       i.opened_at,
+       i.resolved_at,
+       ROUND(EXTRACT(EPOCH FROM (i.resolved_at - i.opened_at)) / 60, 1) AS resolution_minutes,
+       COUNT(a.alert_id) AS alert_count
+FROM incident i
+LEFT JOIN incident_owner o ON o.incident_id = i.incident_id
+LEFT JOIN app_user u ON u.user_id = o.user_id
+LEFT JOIN alert a ON a.incident_id = i.incident_id
+WHERE i.opened_at >= %s AND i.opened_at <= %s
+GROUP BY i.incident_id, u.full_name
+ORDER BY i.opened_at DESC
+LIMIT 500""",
+    "filter_options": """SELECT
+       ARRAY(SELECT DISTINCT device_name FROM network_device ORDER BY device_name) AS devices,
+       ARRAY(SELECT DISTINCT model FROM device_profile ORDER BY model) AS models,
+       ARRAY(SELECT DISTINCT vendor FROM device_profile ORDER BY vendor) AS vendors""",
+}
+
+
+def query_period_alerts(start_ts, end_ts, devices=(), models=(), resources=(), severities=(), statuses=(), limit=500):
+    """Dynamic parameterized query for alerts within a time window and optional filters.
+
+    Returns (sql_text, dataframe).
+    """
+    conditions = ["a.created_at >= %s", "a.created_at <= %s"]
+    params = [start_ts, end_ts]
+    if devices:
+        conditions.append("d.device_name = ANY(%s)")
+        params.append(list(devices))
+    if models:
+        conditions.append("p.model = ANY(%s)")
+        params.append(list(models))
+    if resources:
+        conditions.append("m.metric_type = ANY(%s)")
+        params.append(list(resources))
+    if severities:
+        conditions.append("a.severity = ANY(%s)")
+        params.append(list(severities))
+    if statuses:
+        conditions.append("a.alert_status = ANY(%s)")
+        params.append(list(statuses))
+    params.append(max(1, min(int(limit), 5000)))
+    sql_text = (
+        "SELECT a.alert_id, a.created_at, a.severity, a.alert_status, "
+        "d.device_name, COALESCE(p.vendor, 'Unknown') AS vendor, COALESCE(p.model, 'Unknown') AS model, "
+        "m.metric_type AS resource, m.metric_value, a.incident_id, a.message\n"
+        "FROM alert a\n"
+        "JOIN monitoring_metric m USING (metric_id)\n"
+        "JOIN network_device d USING (device_id)\n"
+        "LEFT JOIN device_profile p USING (device_id)\n"
+        f"WHERE {' AND '.join(conditions)}\n"
+        "ORDER BY a.created_at DESC\n"
+        "LIMIT %s"
+    )
+    with connection() as conn, conn.cursor() as cur:
+        rendered = cur.mogrify(sql_text, tuple(params)).decode()
+        cur.execute(sql_text, tuple(params))
+        return rendered, frame(cur)
+
+
+# Time-period report sections: title -> ANALYSIS_SQL key (all take (start_ts, end_ts)).
+PERIOD_REPORT_SECTIONS = {
+    "Period KPI summary": "period_kpi_rows",
+    "Devices with most alerts": "period_top_devices",
+    "Models & vendors with most alerts": "period_top_models",
+    "Operators handling incidents": "period_top_operators",
+    "Resources crossing thresholds": "period_resources_thresholds",
+    "Resolution time by priority": "period_resolution_by_priority",
+    "Alerts in period (details)": "period_alerts_detail",
+    "Incidents in period (details)": "period_incidents_detail",
+}
+
+
+def period_report_section(title, key, start_ts, end_ts):
+    """Run one time-period report section; returns (title, SQL text, dataframe)."""
+    sql_text = ANALYSIS_SQL[key]
+    return title, sql_text, query(sql_text, (start_ts, end_ts))
 

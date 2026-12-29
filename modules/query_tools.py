@@ -68,7 +68,7 @@ def _builder():
         return
     st.markdown("**Generated SQL** (parameters shown filled in)")
     st.code(text, language="sql")
-    st.dataframe(df, use_container_width=True, hide_index=True)
+    st.dataframe(df, width="stretch", hide_index=True)
     with st.expander("Chart this result"):
         chart_switcher(df, "builder")
     with st.form("builder_save"):
@@ -92,7 +92,7 @@ def _console():
     examples.update({f"Saved: {r.query_name}": r.query_text for r in saved.itertuples()})
     c1, c2 = st.columns([4, 1])
     pick = c1.selectbox("Load a named or saved query", list(examples), key="console_pick")
-    c2.button("Load", on_click=lambda: st.session_state.update(console_sql=examples[pick]), use_container_width=True)
+    c2.button("Load", on_click=lambda: st.session_state.update(console_sql=examples[pick]), width="stretch")
     text = st.text_area("SQL", key="console_sql", height=200)
     c1, c2, _ = st.columns([1, 1, 4])
     if c1.button("Run", type="primary"):
@@ -114,7 +114,7 @@ def _console():
             err(exc)
     result = st.session_state.get("console_result")
     if result is not None:
-        st.dataframe(result, use_container_width=True, hide_index=True)
+        st.dataframe(result, width="stretch", hide_index=True)
         with st.expander("Chart this result"):
             chart_switcher(result, "console")
     with st.expander("Save or delete saved queries"):
@@ -139,7 +139,7 @@ def _sandbox():
     st.session_state.setdefault("sandbox_sql", list(SANDBOX_EXAMPLES.values())[0])
     c1, c2 = st.columns([4, 1])
     pick = c1.selectbox("Example", list(SANDBOX_EXAMPLES), key="sandbox_pick")
-    c2.button("Load", key="sandbox_load", use_container_width=True,
+    c2.button("Load", key="sandbox_load", width="stretch",
               on_click=lambda: st.session_state.update(sandbox_sql=SANDBOX_EXAMPLES[pick]))
     text = st.text_area("Statements (separate with ;)", key="sandbox_sql", height=180)
     if not st.button("Run in sandbox (always rolled back)", type="primary"):
@@ -157,14 +157,14 @@ def _sandbox():
             err(step.error)
             st.caption("The sandbox stopped at this statement.")
         elif step.result is not None:
-            st.dataframe(step.result, use_container_width=True, hide_index=True)
+            st.dataframe(step.result, width="stretch", hide_index=True)
         else:
             st.caption(f"{step.rowcount} row(s) affected inside the transaction.")
     counts = before.rename(columns={"row_count": "before"}).merge(
         inside.rename(columns={"row_count": "inside transaction"}), on="table_name").merge(
         after.rename(columns={"row_count": "after rollback"}), on="table_name")
     st.markdown("**Row counts: before, inside the transaction, after the rollback**")
-    st.dataframe(counts, use_container_width=True, hide_index=True)
+    st.dataframe(counts, width="stretch", hide_index=True)
     if counts["before"].equals(counts["after rollback"]):
         st.success("Rolled back: every table has exactly the rows it had before.")
     else:

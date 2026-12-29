@@ -82,3 +82,47 @@ def test_status_report_sections_all_run(cursor):
         sql_text = db.REPORT_SQL[key] if kind == "sql" else db.named_queries()[key].sql
         cursor.execute(sql_text)
         assert cursor.description, title
+
+
+def test_period_analysis_queries_and_report_sections_run(cursor):
+    from datetime import datetime, timezone, timedelta
+
+    end_ts = datetime.now(timezone.utc)
+    start_ts = end_ts - timedelta(days=365)
+
+    cursor.execute(db.ANALYSIS_SQL["period_summary"], (start_ts, end_ts) * 5)
+    assert cursor.description
+
+    cursor.execute(db.ANALYSIS_SQL["period_trend"], ("month", start_ts, end_ts))
+    assert cursor.description
+
+    cursor.execute(db.ANALYSIS_SQL["period_severity_counts"], (start_ts, end_ts))
+    assert cursor.description
+
+    cursor.execute(db.ANALYSIS_SQL["period_status_counts"], (start_ts, end_ts))
+    assert cursor.description
+
+    cursor.execute(db.ANALYSIS_SQL["period_device_resource_matrix"], (start_ts, end_ts))
+    assert cursor.description
+
+    cursor.execute(db.ANALYSIS_SQL["filter_options"])
+    assert cursor.description
+
+    for title, key in db.PERIOD_REPORT_SECTIONS.items():
+        cursor.execute(db.ANALYSIS_SQL[key], (start_ts, end_ts))
+        assert cursor.description, title
+
+
+def test_dynamic_period_query_filters(app_db):
+    from datetime import datetime, timezone, timedelta
+
+    end_ts = datetime.now(timezone.utc)
+    start_ts = end_ts - timedelta(days=365)
+    sql_text, df = db.query_period_alerts(
+        start_ts, end_ts,
+        resources=["cpu_percent"],
+        severities=["CRITICAL", "WARNING"],
+        limit=50,
+    )
+    assert "cpu_percent" in sql_text
+    assert set(df.columns) >= {"alert_id", "device_name", "vendor", "model", "resource", "severity"}

@@ -121,6 +121,11 @@ CSS = """
 .nc-brand-name { font-weight: 700; font-size: 1.12rem; color: var(--strong); }
 .nc-brand-sub { font-size: .8rem; color: var(--dim); margin-top: 1px; }
 
+/* Sign-in page */
+.nc-login { text-align: center; padding: 72px 0 18px; }
+.nc-login-name { font-size: 2rem; font-weight: 700; color: var(--strong); letter-spacing: -0.02em; }
+.nc-login-sub { color: var(--muted); margin-top: 6px; }
+
 /* Page header */
 .nc-head { padding: 24px 2px 10px; }
 .nc-path { font-family: var(--mono); font-size: .8rem; color: var(--dim); }
@@ -219,6 +224,11 @@ def led(state="ok", pulse=False):
 def console_bar():
     return ('<div class="nc-bar"><div><div class="nc-brand-name">NOC Monitor</div>'
             '<div class="nc-brand-sub">Enterprise network monitoring and incident management</div></div></div>')
+
+
+def login_header():
+    return ('<div class="nc-login"><div class="nc-login-name">NOC Monitor</div>'
+            '<div class="nc-login-sub">Enterprise network monitoring and incident management · sign in to continue</div></div>')
 
 
 def page_header(path, title, subtitle):

@@ -1,4 +1,5 @@
 """Shared Streamlit helpers used by the screen modules."""
+from datetime import date, datetime, time, timedelta, timezone
 import zlib
 
 import pandas as pd
@@ -10,6 +11,8 @@ FRIENDLY_ERRORS = {
     "23502": "a required value is missing (NOT NULL constraint).",
     "23505": "that value already exists and must be unique (UNIQUE / PRIMARY KEY constraint).",
     "23514": "a value is not allowed here (CHECK constraint).",
+    "25006": "your role has read-only access, so the database refused this change.",
+    "42501": "your role is not allowed to do this (insufficient privilege).",
 }
 
 
@@ -49,6 +52,56 @@ def devices():
     return q(db.APP_SQL["devices_list"])
 
 
+PERIOD_PRESETS = {
+    "Last 24 hours": 1,
+    "Last 7 days": 7,
+    "Last 30 days": 30,
+    "Last 90 days": 90,
+    "Last 12 months": 365,
+    "Custom range": None,
+}
+
+
+def trend_bucket(start_ts, end_ts):
+    """Pick a readable date_trunc unit for the chosen time span."""
+    days = (end_ts - start_ts).total_seconds() / 86400
+    if days <= 2:
+        return "hour"
+    if days <= 45:
+        return "day"
+    if days <= 180:
+        return "week"
+    return "month"
+
+
+def period_picker(key_prefix="period", default="Last 30 days"):
+    """Shared time-period selector returning (label, start_ts, end_ts)."""
+    labels = list(PERIOD_PRESETS)
+    choice = st.segmented_control(
+        "Time period",
+        labels,
+        default=default,
+        key=f"{key_prefix}_preset",
+    ) or default
+    now = datetime.now(timezone.utc)
+    days = PERIOD_PRESETS[choice]
+    if days is not None:
+        start_ts = now - timedelta(days=days)
+        end_ts = now
+        return choice, start_ts, end_ts
+    today = now.date()
+    c1, c2 = st.columns(2)
+    start_date = c1.date_input("From date", value=today - timedelta(days=30), max_value=today, key=f"{key_prefix}_from")
+    end_date = c2.date_input("To date", value=today, max_value=today, key=f"{key_prefix}_to")
+    if start_date > end_date:
+        st.warning("Start date is after end date; swapping them.")
+        start_date, end_date = end_date, start_date
+    start_ts = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+    end_ts = datetime.combine(end_date, time.max, tzinfo=timezone.utc)
+    label = f"{start_date.isoformat()} to {end_date.isoformat()}"
+    return label, start_ts, end_ts
+
+
 def chart_switcher(df, key, preset=None):
     """Let the user draw any result as any chart type; preset supplies the starting choices."""
     data = charts.prepare(df)
@@ -74,6 +127,6 @@ def chart_switcher(df, key, preset=None):
     how = c5.selectbox("Combine values by", list(charts.AGGREGATIONS), key=f"{key}_how")
     try:
         fig = charts.make_chart(df, chart, x, y, None if split == "(none)" else split, charts.AGGREGATIONS[how])
-        st.plotly_chart(fig, use_container_width=True, key=f"{key}_fig")
+        st.plotly_chart(fig, width="stretch", key=f"{key}_fig")
     except ValueError as exc:
         st.warning(str(exc))

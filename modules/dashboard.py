@@ -80,7 +80,7 @@ def _alerts_over_time():
             st.info("No alerts in the last 48 hours. Run python db/seed.py to refresh the sample data.")
             return
         fig = px.bar(trend, x="hour", y="alerts", color="severity", color_discrete_map=theme.SEVERITY_COLORS)
-        st.plotly_chart(theme.style_figure(fig, 320), use_container_width=True)
+        st.plotly_chart(theme.style_figure(fig, 320), width="stretch")
 
 
 def _alert_feed():
@@ -104,7 +104,7 @@ def _latest_cpu():
         for level, color in ((80, theme.AMBER), (90, theme.RED)):
             fig.add_hline(y=level, line_dash="dash", line_color=color, line_width=1)
         fig.update_yaxes(range=[0, 100])
-        st.plotly_chart(theme.style_figure(fig), use_container_width=True)
+        st.plotly_chart(theme.style_figure(fig), width="stretch")
 
 
 def _top_devices_and_incidents():
@@ -112,13 +112,13 @@ def _top_devices_and_incidents():
         st.html(theme.card_head("Noisiest devices", "Alerts reached through each device's readings", "v_device_alert_counts"))
         top = q(db.APP_SQL["dashboard_top_alert_devices"]).sort_values("alert_count")
         fig = px.bar(top, x="alert_count", y="device_name", orientation="h", color_discrete_sequence=[theme.VIOLET])
-        st.plotly_chart(theme.style_figure(fig, 170).update_layout(margin=dict(l=100)), use_container_width=True)
+        st.plotly_chart(theme.style_figure(fig, 170).update_layout(margin=dict(l=100)), width="stretch")
         st.html(theme.card_head("Open incidents", "", "v_open_incidents"))
         incidents = q(db.APP_SQL["dashboard_open_incident_list"])
         if incidents.empty:
             st.caption("No open incidents.")
         else:
-            st.dataframe(incidents, use_container_width=True, hide_index=True)
+            st.dataframe(incidents, width="stretch", hide_index=True)
 
 
 def render():
