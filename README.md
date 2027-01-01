@@ -50,7 +50,7 @@ The design is relational first: one normalised PostgreSQL database of nine relat
 | Monitor | Dashboard, Devices, Interfaces & IPs, Links & VLANs (with a topology graph), Metrics | Both (Interfaces, Links & Metrics edit screens: Operator) |
 | Operations | Alerts (clickable Severity/Status pie charts & Device bar chart with chips to filter, acknowledge, group into incidents, SLA breaches), Incidents (ownership & lifecycle) | Both |
 | Analysis | **Analysis by time period** (trends, top devices, models/vendors & IT operators, resources crossing thresholds + heatmap, Dynamic Query with live SQL & CSV export), **Reports** (Time-period report, NOC status report, Incident report, Single named query — export as PDF, Excel, CSV/ZIP or HTML) | Manager |
-| Insights | Ask the NOC *(in progress)*, AI Insights (z-score and Isolation Forest anomaly detection), Audit Ledger (hash-chained, tamper-evident) | Both / Manager |
+| Insights | **Ask the NOC** (local rule-based NLP-to-SQL query interface with entity extraction, live SQL preview, charts & CSV export; strictly read-only), AI Insights (z-score and Isolation Forest anomaly detection), Audit Ledger (hash-chained, tamper-evident) | Both / Manager |
 | Database *(built, held back in `app.py`)* | Named queries (with EXPLAIN ANALYZE for Query 7), Analytics Studio (14 chart types), Query tools (Query Builder, read-only SQL Console, Sandbox), 3D Topology | — |
 
 ## Database design

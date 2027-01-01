@@ -49,6 +49,13 @@ def render():
                "device's normal level but still under the threshold.")
     st.dataframe(anomaly.comparison(labelled, method, threshold, contamination), width="stretch", hide_index=True)
 
+    if labelled.empty:
+        st.warning(
+            "None of the current readings match the labels in `db/ground_truth.csv`. "
+            "Run `python db/seed.py` once so the database readings and `ground_truth.csv` line up."
+        )
+        return
+
     group_size = int(readings.groupby(anomaly.GROUP).size().median())
     st.markdown("#### Reading the numbers honestly")
     st.markdown(
